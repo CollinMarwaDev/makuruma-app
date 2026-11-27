@@ -144,7 +144,7 @@ const BookingForm: FC<ManageBookingFormOptions> = (props) => {
         ) : (
           <div className="space-y-2">
             <h4 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-              {form.isEditMode ? 'Add a truck to this booking' : `Available trucks — ${form.bookingDirection === 'go' ? 'off duty' : 'awaiting return'}`}
+              {form.isEditMode ? 'Add a truck to this booking' : `Available trucks — ${form.bookingDirection === 'go' ? 'off duty or on a return trip' : 'awaiting return'}`}
             </h4>
             {form.isLoadingTrucks ? (
               <div role="status" aria-label="Loading trucks"><ParagraphLoading lines={3} /></div>
