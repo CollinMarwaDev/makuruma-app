@@ -32,6 +32,8 @@ export interface LineRow {
   truckIds: string[]
   unitRate: string
   vendorId: string
+  /** Fuel: the vendor's station (UAT 2 Dec); filled in when the vendor has one location. */
+  vendorLocationId: string
 }
 
 export const newRow = (): LineRow => ({
@@ -53,6 +55,7 @@ export const newRow = (): LineRow => ({
   truckIds: [],
   unitRate: '',
   vendorId: '',
+  vendorLocationId: '',
 })
 
 export const num = (value: string | undefined) => parseFloat(value ?? '') || 0
@@ -106,6 +109,7 @@ export function rowsFromLines(lines: ExpenseLine[]): LineRow[] {
       truckIds: group.flatMap((l) => (lineTruck(l) ? [String(lineTruck(l))] : [])),
       unitRate: first.unit_rate ?? '',
       vendorId: first.vendor ? String(first.vendor.id) : '',
+      vendorLocationId: first.vendor_location ? String(first.vendor_location.id) : '',
     }
   })
 }
@@ -120,6 +124,7 @@ export function buildLines(rows: LineRow[], category: ExpenseCategory, type: Lin
       group_key: row.groupKey ?? crypto.randomUUID(),
       line_category: type,
       vendor_id: row.vendorId || undefined,
+      vendor_location_id: type === 'fuel' ? row.vendorLocationId || undefined : undefined,
     }
     if (category === 'trip' || category === 'truck') {
       return row.truckIds.map((id) => {
@@ -138,7 +143,8 @@ export function buildLines(rows: LineRow[], category: ExpenseCategory, type: Lin
 /** Why the rows cannot be saved yet, or null. */
 export function rowsProblem(rows: LineRow[], category: ExpenseCategory, type: LineCategory): string | null {
   if (rows.length === 0) return 'Add at least one expense line.'
-  if (rows.some((r) => !r.description.trim())) return 'Every line needs a description.'
+  // UAT 2 Dec: a fuel (Mafuta) line needs no description; Mengineo and the others still do.
+  if (type !== 'fuel' && rows.some((r) => !r.description.trim())) return 'Every line needs a description.'
   if (category !== 'office' && rows.some((r) => r.truckIds.length === 0)) return 'Select at least one truck on every line.'
   if (type !== 'fuel') return null
   if (category === 'office') return 'Fuel is for a truck: choose Trip or Truck, not Office.'

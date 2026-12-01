@@ -1,134 +1,136 @@
-import type { FC } from 'react'
-import { Link } from 'react-router-dom'
+import { useState, type FC } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { PlusIcon, TableCellsIcon } from '@heroicons/react/24/outline'
 import { Badge } from '~/global/components/badge'
+import { Button } from '~/global/components/button'
 import { EmptyState } from '~/global/components/empty-state'
 import { createTable, type ColumnHeader } from '~/global/components/table'
+import { getErrorMessage } from '~/global/utils/r3/utils'
+import { toast } from '~/global/utils/toast'
 import { StatusBadge } from '~/components/tracking/status-badge'
-import type { BookingNeeds } from '~/services/trackingService'
+import { downloadBookingNeedsExcel, type BookingNeeds } from '~/services/trackingService'
 
-type Unbooked = BookingNeeds['unbooked'][number]
-type Urgent = BookingNeeds['urgent'][number]
+type NeedRow = BookingNeeds['all'][number]
+export type NeedsDirection = 'go' | 'return'
 
 interface BookingNeedsSectionProps {
+  direction: NeedsDirection
   isLoading: boolean
   needs: BookingNeeds
   onOpenLeg: (legId: number) => void
   search: string
-  view: 'unbooked' | 'urgent'
 }
 
-const UnbookedTable = createTable<Unbooked & { id: number }>()
-const UrgentTable = createTable<Urgent & { id: number }>()
+const NeedsTable = createTable<NeedRow & { id: number }>()
 
-const UNBOOKED_HEADERS: ColumnHeader[] = [
+const HEADERS: ColumnHeader[] = [
   { id: 'truck', label: 'Truck' },
-  { id: 'needs', label: 'Next booking' },
-  { id: 'last', label: 'Last leg' },
-  { id: 'location', label: 'Last location' },
+  { id: 'why', label: 'Why' },
+  { id: 'location', label: 'Current location' },
   { id: 'idle', label: 'Idle' },
-  { id: 'actions', label: '' },
+  { id: 'leg', label: 'Last / current leg' },
 ].map((h) => ({ ...h, canSort: false }))
-
-const URGENT_HEADERS: ColumnHeader[] = [
-  { id: 'truck', label: 'Truck' },
-  { id: 'needs', label: 'Needs' },
-  { id: 'booking', label: 'Current leg' },
-  { id: 'reached', label: 'Reached' },
-  { id: 'status', label: 'Status' },
-  { id: 'actions', label: '' },
-].map((h) => ({ ...h, canSort: false }))
-
-const directionLabel = (d: 'go' | 'return' | null) => (d === 'go' ? 'Go' : d === 'return' ? 'Return' : '—')
-
-const BookLink: FC<{ direction: 'go' | 'return' }> = ({ direction }) => (
-  <Link to={`/bookings?new=${direction}`} className="whitespace-nowrap text-xs font-medium text-primary hover:underline" onClick={(e) => e.stopPropagation()}>
-    Create {directionLabel(direction)} booking
-  </Link>
-)
 
 const matches = (term: string, values: (string | null | undefined)[]) => !term || values.some((v) => v?.toLowerCase().includes(term))
 
+const REASON: Record<NeedRow['reason'], { label: string; variant: 'danger' | 'warning' | 'default' }> = {
+  never_booked: { label: 'Never booked', variant: 'default' },
+  offloaded: { label: 'Offloaded – idle', variant: 'warning' },
+  reached_border: { label: 'On the road – reached border', variant: 'danger' },
+}
+
+/** Toolbar of the Needs booking tab: one Create booking button and the Excel for the chosen direction (UAT 2 Dec). */
+export const BookingNeedsActions: FC<{ count: number; direction: NeedsDirection }> = ({ count, direction }) => {
+  const navigate = useNavigate()
+  const [downloading, setDownloading] = useState(false)
+  const label = direction === 'go' ? 'Go' : 'Return'
+
+  async function download() {
+    setDownloading(true)
+    try {
+      await downloadBookingNeedsExcel(direction)
+    } catch (err) {
+      toast.error(getErrorMessage(err))
+    } finally {
+      setDownloading(false)
+    }
+  }
+
+  return (
+    <>
+      <Button variant="outline" className="flex items-center gap-2 py-2.5" disabled={count === 0} loading={downloading} loadingText="Preparing…" onClick={() => void download()}>
+        <TableCellsIcon className="size-4" /> Download Excel ({count})
+      </Button>
+      <Button className="flex items-center gap-2 py-2.5" onClick={() => navigate(`/bookings?new=${direction}`)}>
+        <PlusIcon strokeWidth={2.5} className="size-4" /> Create {label} booking
+      </Button>
+    </>
+  )
+}
+
 /**
- * Tracking tabs "Unbooked" and "Needs booking" (UAT 20 Nov): trucks without an open leg, and trucks that reached
- * Kasumbalesa/Sakania Zambia (Go, no Return yet) or Nakonde (Return, no next Go).
+ * Tracking › Needs booking (UAT 2 Dec): one list of trucks that need their next booking — idle trucks (offloaded or never
+ * booked) and trucks on the road that reached Kasumbalesa/Sakania (Go, no Return) or Nakonde (Return, no next Go).
+ * Go and Return are separate because they are booked separately.
  */
-export const BookingNeedsSection: FC<BookingNeedsSectionProps> = ({ isLoading, needs, onOpenLeg, search, view }) => {
+export const BookingNeedsSection: FC<BookingNeedsSectionProps> = ({ direction, isLoading, needs, onOpenLeg, search }) => {
   const term = search.trim().toLowerCase()
 
-  if (isLoading) return <UnbookedTable.Loading columns={5} rows={6} className="pt-4" />
+  if (isLoading) return <NeedsTable.Loading columns={5} rows={6} className="pt-4" />
 
-  if (view === 'unbooked') {
-    const rows = needs.unbooked
-      .filter((r) => matches(term, [r.truck.reg_no, r.trailer, r.driver, r.location, r.last_leg?.booking_number]))
-      .map((r) => ({ ...r, id: r.truck.id }))
-    if (rows.length === 0) {
-      return <EmptyState className="py-10" ignoreParams={['view']} noDataTitle="Every truck is booked" noDataText="Trucks with no open Go or Return leg appear here." searchNotFoundText="No unbooked truck matches your search." />
-    }
+  const rows = needs.all
+    .filter((r) => r.needs === direction)
+    .filter((r) => matches(term, [r.truck.reg_no, r.trailer, r.driver, r.location, r.booking_number, r.client]))
+    .map((r) => ({ ...r, id: r.truck.id }))
+
+  if (rows.length === 0) {
     return (
-      <UnbookedTable data={rows}>
-        <UnbookedTable.Header headers={UNBOOKED_HEADERS} />
-        <UnbookedTable.Body>
-          {(r) => (
-            <UnbookedTable.Row rowId={String(r.id)}>
-              <UnbookedTable.Cell>
-                <p className="font-medium">{r.truck.reg_no}</p>
-                <p className="text-xs text-muted-foreground">{r.trailer ?? 'no trailer'} · {r.driver ?? 'no driver'}{r.driver_phone ? ` · ${r.driver_phone}` : ''}</p>
-              </UnbookedTable.Cell>
-              <UnbookedTable.Cell>
-                <Badge hideDotIndicator variant={r.needs === 'go' ? 'warning' : 'default'} label={directionLabel(r.needs)} />
-              </UnbookedTable.Cell>
-              <UnbookedTable.Cell className="text-muted-foreground">
-                {r.last_leg ? (
-                  <>
-                    <p>{r.last_leg.booking_number} · {directionLabel(r.last_leg.direction)}</p>
-                    <p className="text-xs">Offloaded {r.last_leg.offloading_date?.slice(0, 10) ?? '—'} at {r.last_leg.offloading_point ?? '—'}</p>
-                  </>
-                ) : (
-                  'Never booked'
-                )}
-              </UnbookedTable.Cell>
-              <UnbookedTable.Cell className="text-muted-foreground">{r.location ?? '—'}</UnbookedTable.Cell>
-              <UnbookedTable.Cell className="whitespace-nowrap text-muted-foreground">{r.days_idle === null ? '—' : `${r.days_idle} day${r.days_idle === 1 ? '' : 's'}`}</UnbookedTable.Cell>
-              <UnbookedTable.Cell className="text-right"><BookLink direction={r.needs} /></UnbookedTable.Cell>
-            </UnbookedTable.Row>
-          )}
-        </UnbookedTable.Body>
-      </UnbookedTable>
+      <EmptyState
+        className="py-10"
+        ignoreParams={['view', 'needs']}
+        noDataTitle={`No truck needs a ${direction === 'go' ? 'Go' : 'Return'} booking`}
+        noDataText="Idle trucks and trucks that reached the border without their next booking appear here."
+        searchNotFoundText="No truck matches your search."
+      />
     )
   }
 
-  const rows = needs.urgent
-    .filter((r) => matches(term, [r.truck.reg_no, r.driver, r.booking_number, r.client, r.reached, r.location]))
-    .map((r) => ({ ...r, id: r.leg_id }))
-  if (rows.length === 0) {
-    return <EmptyState className="py-10" ignoreParams={['view']} noDataTitle="No urgent bookings" noDataText="Go trucks that reached Kasumbalesa or Sakania (Zambia) without a Return, and Return trucks that reached Nakonde without a next Go, appear here." searchNotFoundText="No truck matches your search." />
-  }
   return (
-    <UrgentTable data={rows}>
-      <UrgentTable.Header headers={URGENT_HEADERS} />
-      <UrgentTable.Body>
+    <NeedsTable data={rows}>
+      <NeedsTable.Header headers={HEADERS} />
+      <NeedsTable.Body>
         {(r) => (
-          <UrgentTable.Row rowId={String(r.id)} className="cursor-pointer hover:bg-primary-50" onClick={() => onOpenLeg(r.leg_id)}>
-            <UrgentTable.Cell>
+          <NeedsTable.Row
+            rowId={String(r.id)}
+            className={r.leg_id ? 'cursor-pointer hover:bg-primary-50' : undefined}
+            onClick={r.leg_id ? () => onOpenLeg(r.leg_id as number) : undefined}
+          >
+            <NeedsTable.Cell>
               <p className="font-medium">{r.truck.reg_no}</p>
-              <p className="text-xs text-muted-foreground">{r.driver ?? 'no driver'}{r.driver_phone ? ` · ${r.driver_phone}` : ''}</p>
-            </UrgentTable.Cell>
-            <UrgentTable.Cell>
-              <Badge variant="danger" label={`${directionLabel(r.needs)} booking`} />
-            </UrgentTable.Cell>
-            <UrgentTable.Cell className="text-muted-foreground">
-              <p>{r.booking_number} · {directionLabel(r.direction)}</p>
-              <p className="text-xs">{r.client ?? '—'}</p>
-            </UrgentTable.Cell>
-            <UrgentTable.Cell className="text-muted-foreground">
-              <p>{r.reached}</p>
-              <p className="text-xs">{r.reached_at ?? 'from current location'}</p>
-            </UrgentTable.Cell>
-            <UrgentTable.Cell><StatusBadge status={r.status} /></UrgentTable.Cell>
-            <UrgentTable.Cell className="text-right"><BookLink direction={r.needs} /></UrgentTable.Cell>
-          </UrgentTable.Row>
+              <p className="text-xs text-muted-foreground">
+                {r.trailer ? `${r.trailer} · ` : ''}{r.driver ?? 'no driver'}{r.driver_phone ? ` · ${r.driver_phone}` : ''}
+              </p>
+            </NeedsTable.Cell>
+            <NeedsTable.Cell>
+              <Badge hideDotIndicator variant={REASON[r.reason].variant} label={REASON[r.reason].label} />
+              <p className="mt-1 text-xs text-muted-foreground">{r.detail}</p>
+            </NeedsTable.Cell>
+            <NeedsTable.Cell className="text-muted-foreground">{r.location ?? '—'}</NeedsTable.Cell>
+            <NeedsTable.Cell className="whitespace-nowrap text-muted-foreground">
+              {r.days_idle === null ? 'On the road' : `${r.days_idle} day${r.days_idle === 1 ? '' : 's'}`}
+            </NeedsTable.Cell>
+            <NeedsTable.Cell className="text-muted-foreground">
+              <p>{r.booking_number ?? '—'}</p>
+              {(r.client || r.status) && (
+                <div className="flex items-center gap-2 text-xs">
+                  {r.client && <span>{r.client}</span>}
+                  {r.status && <StatusBadge status={r.status} />}
+                </div>
+              )}
+            </NeedsTable.Cell>
+          </NeedsTable.Row>
         )}
-      </UrgentTable.Body>
-    </UrgentTable>
+      </NeedsTable.Body>
+    </NeedsTable>
   )
 }

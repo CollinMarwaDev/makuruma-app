@@ -9,7 +9,7 @@ import { TableSection, type Filter } from '~/global/components/table-section'
 import { createTable, type ColumnHeader } from '~/global/components/table'
 import { TabLinks } from '~/global/components/tab-link'
 import { StatusBadge } from '~/components/tracking/status-badge'
-import { BookingNeedsSection } from '~/components/tracking/booking-needs-section'
+import { BookingNeedsActions, BookingNeedsSection } from '~/components/tracking/booking-needs-section'
 import { isNeedsView, useTrackingList, type TrackingView } from '~/components/tracking/use-tracking-list'
 import type { BookingNeeds } from '~/services/trackingService'
 import { useTrackingStatuses } from '~/components/tracking/use-tracking-statuses'
@@ -37,20 +37,21 @@ const HEADERS: ColumnHeader[] = [
 
 /** View tabs live in the URL (`?view=`), so they use the global TabLinks. Switching a tab clears search and filters. */
 const VIEWS: { label: string; matchPattern: RegExp; value: TrackingView }[] = [
-  { label: 'All active', matchPattern: /^\/tracking(?![^#]*[?&]view=(go|return|offloaded|completed|unbooked|urgent)\b)/, value: 'active' },
+  { label: 'All active', matchPattern: /^\/tracking(?![^#]*[?&]view=(go|return|offloaded|completed|needs|unbooked|urgent)\b)/, value: 'active' },
   { label: 'Go', matchPattern: /^\/tracking\?(.*&)?view=go\b/, value: 'go' },
   { label: 'Return', matchPattern: /^\/tracking\?(.*&)?view=return\b/, value: 'return' },
   { label: 'Offloaded', matchPattern: /^\/tracking\?(.*&)?view=(offloaded|completed)\b/, value: 'offloaded' },
-  { label: 'Unbooked', matchPattern: /^\/tracking\?(.*&)?view=unbooked\b/, value: 'unbooked' },
-  { label: 'Needs booking', matchPattern: /^\/tracking\?(.*&)?view=urgent\b/, value: 'urgent' },
+  // UAT 2 Dec: Unbooked and Needs booking are one tab (both need a booking).
+  { label: 'Needs booking', matchPattern: /^\/tracking\?(.*&)?view=(needs|unbooked|urgent)\b/, value: 'needs' },
 ]
 
 const day = (value: string | null) => (value ? value.slice(0, 10) : '—')
 
 /** Tracking legs on the global TableSection: view tabs, search, filters, table, empty state, pagination. */
 export const TrackingTableSection: FC<TrackingTableSectionProps> = ({ isLoading, legs, needs, onDownload, onOpen, onOpenLeg }) => {
-  const { clients, counts, filtered, pageRows, search, setFilter, totalPages, view } = useTrackingList(legs)
-  const tabCount = (tab: TrackingView) => (tab === 'unbooked' ? needs.unbooked.length : tab === 'urgent' ? needs.urgent.length : counts[tab])
+  const { clients, counts, filtered, needsDirection, pageRows, search, setFilter, totalPages, view } = useTrackingList(legs)
+  const tabCount = (tab: TrackingView) => (tab === 'needs' ? needs.all.length : counts[tab])
+  const needsCount = (d: 'go' | 'return') => needs.all.filter((r) => r.needs === d).length
   const { activeStatuses } = useTrackingStatuses()
 
   const filters: Filter[] = [
@@ -81,11 +82,30 @@ export const TrackingTableSection: FC<TrackingTableSectionProps> = ({ isLoading,
 
       <TableSection.Header className="flex-wrap gap-3">
         <TableSection.SearchAndFilter filters={isNeedsView(view) ? [] : filters} placeholder="Search truck, driver, trip, booking" />
+        {isNeedsView(view) && (
+          <TableSection.Actions>
+            <div role="radiogroup" aria-label="Booking type" className="flex rounded-lg bg-secondary p-1 ring-1 ring-border">
+              {(['go', 'return'] as const).map((d) => (
+                <button
+                  key={d}
+                  type="button"
+                  role="radio"
+                  aria-checked={needsDirection === d}
+                  onClick={() => setFilter('needs', d)}
+                  className={`rounded-md px-3 py-1.5 text-sm font-medium ${needsDirection === d ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+                >
+                  {d === 'go' ? 'Go' : 'Return'} ({needsCount(d)})
+                </button>
+              ))}
+            </div>
+            <BookingNeedsActions count={needsCount(needsDirection)} direction={needsDirection} />
+          </TableSection.Actions>
+        )}
       </TableSection.Header>
-      <TableSection.ActiveFilters exclude={['sortBy', 'sortOrder', 'view']} className="-mt-2 pb-4" />
+      <TableSection.ActiveFilters exclude={['sortBy', 'sortOrder', 'view', 'needs']} className="-mt-2 pb-4" />
 
       {isNeedsView(view) ? (
-        <BookingNeedsSection isLoading={isLoading} needs={needs} onOpenLeg={onOpenLeg} search={search} view={view} />
+        <BookingNeedsSection direction={needsDirection} isLoading={isLoading} needs={needs} onOpenLeg={onOpenLeg} search={search} />
       ) : isLoading ? (
         <LegTable.Loading columns={6} rows={6} className="pt-4" />
       ) : filtered.length === 0 ? (

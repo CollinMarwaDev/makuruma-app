@@ -29,12 +29,14 @@ export interface Invoice {
   booking: Booking
   invoice_date: string
   exchange_rate: string
-  /** The invoice's own consignee (UAT 1 Dec): typed per invoice, not read from the client. */
+  /** Override for this invoice only (UAT 2 Dec); blank = the client's invoicing address. */
   consignee_name: string | null
   consignee_address: string | null
   consignee_tin: string | null
   consignee_vrn: string | null
   remarks: string | null
+  /** What prints as Consignee: the override, else the client's invoicing address, else the client name. */
+  printed_consignee?: { name: string; address: string | null; tin: string | null; vrn: string | null; overridden: boolean }
   status: 'pending' | 'paid'
   paid_at: string | null
   payer: { id: number; name: string } | null

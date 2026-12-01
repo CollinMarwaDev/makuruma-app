@@ -196,7 +196,7 @@ function Expenses() {
   return (
     <ListPage
       title="Expenses"
-      subtitle="Fuel, Vibali and other expense orders for trips, trucks and the office: approve, reject and pay."
+      subtitle="Mafuta (fuel), Vibali and other expense orders for trips, trucks and the office: approve, reject and pay."
       actions={
         canManageSettings && (
           <ButtonLink to="/expenses/settings" variant="text" className="px-4">

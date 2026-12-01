@@ -1,7 +1,8 @@
 import type { LineCategory } from '../types/expense'
 
 export const LINE_CATEGORIES: { value: LineCategory; label: string; needsVendor: boolean }[] = [
-  { value: 'fuel', label: 'Fuel', needsVendor: true },
+  // UAT 2 Dec: drivers read Swahili — "Mafuta", as on the vendor type and the printed form.
+  { value: 'fuel', label: 'Mafuta', needsVendor: true },
   { value: 'vibali_tunduma', label: 'Vibali Tunduma', needsVendor: false },
   { value: 'vibali_congo', label: 'Vibali Congo', needsVendor: false },
   { value: 'mengine', label: 'Other (Mengine)', needsVendor: false },

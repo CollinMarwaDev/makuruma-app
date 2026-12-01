@@ -12,6 +12,18 @@ export const ClientDetails: FC<{ client: Client }> = ({ client }) => (
     <LabelValueListItem label="Email" value={client.email ?? '—'} />
     <LabelValueListItem label="Phone" value={client.phone ?? '—'} />
     <LabelValueListItem
+      label="Invoicing address (Consignee)"
+      value={
+        client.consignee_name || client.consignee_address ? (
+          <span className="whitespace-pre-line text-right">
+            {[client.consignee_name ?? client.company_name, client.consignee_address, client.consignee_tin && `TIN: ${client.consignee_tin}`, client.consignee_vrn && `VRN: ${client.consignee_vrn}`].filter(Boolean).join('\n')}
+          </span>
+        ) : (
+          'Not set — invoices print the company name'
+        )
+      }
+    />
+    <LabelValueListItem
       label="Advance invoicing"
       value={<AdvanceBadge allowed={client.allows_advance_invoice} />}
     />

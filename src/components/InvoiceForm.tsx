@@ -102,9 +102,9 @@ function InvoiceForm({ invoice, onSaved }: InvoiceFormProps) {
   const [destination, setDestination] = useState(invoice?.destination ?? '')
   const [termsOfDelivery, setTermsOfDelivery] = useState(invoice?.terms_of_delivery ?? '')
 
-  // UAT 1 Dec: the consignee and remarks belong to this invoice only (typed or pasted, e.g. from an email).
-  const [consigneeName, setConsigneeName] = useState(invoice?.consignee_name ?? invoice?.booking.client.company_name ?? '')
-  const [consigneeTouched, setConsigneeTouched] = useState(isEditMode)
+  // UAT 2 Dec: the client's "Invoicing address (Consignee)" prints by default; an invoice may use its own.
+  const [ownConsignee, setOwnConsignee] = useState(Boolean(invoice?.consignee_name || invoice?.consignee_address))
+  const [consigneeName, setConsigneeName] = useState(invoice?.consignee_name ?? '')
   const [consigneeAddress, setConsigneeAddress] = useState(invoice?.consignee_address ?? '')
   const [consigneeTin, setConsigneeTin] = useState(invoice?.consignee_tin ?? '')
   const [consigneeVrn, setConsigneeVrn] = useState(invoice?.consignee_vrn ?? '')
@@ -125,8 +125,13 @@ function InvoiceForm({ invoice, onSaved }: InvoiceFormProps) {
   const selectedBooking = isEditMode ? invoice?.booking : bookings.find((b) => b.id.toString() === bookingId)
   const clientName = selectedBooking?.client.company_name ?? ''
 
-  // New invoice: the consignee starts as the booking's client until the user types their own.
-  const consigneeValue = consigneeTouched ? consigneeName : (clientName || consigneeName)
+  const bookingClient = selectedBooking?.client
+  const hasClientConsignee = Boolean(bookingClient?.consignee_name || bookingClient?.consignee_address)
+  const clientConsignee = bookingClient
+    ? [bookingClient.consignee_name || bookingClient.company_name, bookingClient.consignee_address, bookingClient.consignee_tin && `TIN: ${bookingClient.consignee_tin}`, bookingClient.consignee_vrn && `VRN: ${bookingClient.consignee_vrn}`]
+        .filter(Boolean)
+        .join('\n')
+    : ''
 
   useEffect(() => {
     fetchBookings().then(setBookings).catch(() => setBookings([]))
@@ -267,10 +272,10 @@ function InvoiceForm({ invoice, onSaved }: InvoiceFormProps) {
     const sharedPayload = {
       invoice_date: invoiceDate,
       exchange_rate: exchangeRate,
-      consignee_name: consigneeValue.trim() || null,
-      consignee_address: consigneeAddress.trim() || null,
-      consignee_tin: consigneeTin.trim() || null,
-      consignee_vrn: consigneeVrn.trim() || null,
+      consignee_name: ownConsignee ? consigneeName.trim() || null : null,
+      consignee_address: ownConsignee ? consigneeAddress.trim() || null : null,
+      consignee_tin: ownConsignee ? consigneeTin.trim() || null : null,
+      consignee_vrn: ownConsignee ? consigneeVrn.trim() || null : null,
       remarks: remarks.trim() || null,
       deal_no: dealNo || undefined,
       bivac_no: bivacNo || undefined,
@@ -344,31 +349,45 @@ function InvoiceForm({ invoice, onSaved }: InvoiceFormProps) {
       </div>
 
       <fieldset className="mb-4 rounded-lg ring-1 ring-border p-3">
-        <legend className="px-1 text-sm font-medium text-foreground">Consignee (printed on this invoice only)</legend>
-        <p className="text-xs text-muted-foreground mb-2">Type or paste the consignee for this invoice. It does not change the client or other invoices.</p>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-          <div className="md:col-span-3">
-            <label className="block text-xs text-muted-foreground mb-1">Name</label>
-            <input type="text" value={consigneeValue} onChange={(e) => { setConsigneeTouched(true); setConsigneeName(e.target.value) }}
-              placeholder={clientName || 'Consignee name'} className="w-full bg-secondary ring-1 ring-border rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground" />
+        <legend className="px-1 text-sm font-medium text-foreground">Consignee</legend>
+        {clientConsignee ? (
+          <p className="whitespace-pre-line text-sm text-foreground">{clientConsignee}</p>
+        ) : (
+          <p className="text-sm text-muted-foreground">Select a booking first.</p>
+        )}
+        {selectedBooking && !hasClientConsignee && (
+          <p className="mt-1 text-xs text-status-yellow-pc">
+            This client has no invoicing address yet, so only the name prints. Add it once under Clients → Edit → Invoicing address (Consignee).
+          </p>
+        )}
+        <label className="mt-3 flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
+          <input type="checkbox" checked={ownConsignee} onChange={(e) => setOwnConsignee(e.target.checked)} className="cursor-pointer" />
+          Use a different consignee on this invoice only
+        </label>
+        {ownConsignee && (
+          <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
+            <div className="md:col-span-2">
+              <label htmlFor="invoice-consignee-name" className="mb-1 block text-xs text-muted-foreground">Name</label>
+              <input id="invoice-consignee-name" type="text" value={consigneeName} onChange={(e) => setConsigneeName(e.target.value)}
+                className="w-full bg-secondary ring-1 ring-border rounded-lg px-3 py-2 text-sm text-foreground" />
+            </div>
+            <div className="md:col-span-2">
+              <label htmlFor="invoice-consignee-address" className="mb-1 block text-xs text-muted-foreground">Address</label>
+              <textarea id="invoice-consignee-address" rows={3} value={consigneeAddress} onChange={(e) => setConsigneeAddress(e.target.value)}
+                className="w-full bg-secondary ring-1 ring-border rounded-lg px-3 py-2 text-sm text-foreground" />
+            </div>
+            <div>
+              <label htmlFor="invoice-consignee-tin" className="mb-1 block text-xs text-muted-foreground">TIN</label>
+              <input id="invoice-consignee-tin" type="text" value={consigneeTin} onChange={(e) => setConsigneeTin(e.target.value)}
+                className="w-full bg-secondary ring-1 ring-border rounded-lg px-3 py-2 text-sm text-foreground" />
+            </div>
+            <div>
+              <label htmlFor="invoice-consignee-vrn" className="mb-1 block text-xs text-muted-foreground">VRN</label>
+              <input id="invoice-consignee-vrn" type="text" value={consigneeVrn} onChange={(e) => setConsigneeVrn(e.target.value)}
+                className="w-full bg-secondary ring-1 ring-border rounded-lg px-3 py-2 text-sm text-foreground" />
+            </div>
           </div>
-          <div className="md:col-span-3">
-            <label className="block text-xs text-muted-foreground mb-1">Address</label>
-            <textarea rows={4} value={consigneeAddress} onChange={(e) => setConsigneeAddress(e.target.value)}
-              placeholder={'8th floor, Salamander Tower\nP.O.BOX 12348\nDar es Salaam, Tanzania'}
-              className="w-full bg-secondary ring-1 ring-border rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground" />
-          </div>
-          <div>
-            <label className="block text-xs text-muted-foreground mb-1">TIN</label>
-            <input type="text" value={consigneeTin} onChange={(e) => setConsigneeTin(e.target.value)}
-              className="w-full bg-secondary ring-1 ring-border rounded-lg px-3 py-2 text-sm text-foreground" />
-          </div>
-          <div>
-            <label className="block text-xs text-muted-foreground mb-1">VRN</label>
-            <input type="text" value={consigneeVrn} onChange={(e) => setConsigneeVrn(e.target.value)}
-              className="w-full bg-secondary ring-1 ring-border rounded-lg px-3 py-2 text-sm text-foreground" />
-          </div>
-        </div>
+        )}
       </fieldset>
 
       <details className="mb-6">

@@ -42,6 +42,7 @@ export const ExpenseDetails: FC<{ expense: ExpenseOrder }> = ({ expense }) => (
       <LabelValueListItem label="Payment date" value={expense.payment_date?.slice(0, 10) ?? '—'} />
       <LabelValueListItem label="Total" value={Number(expense.usd_total) !== 0 ? `${Number(expense.total_amount) !== 0 ? `${tzs(expense.total_amount)} + ` : ''}${Number(expense.usd_total) < 0 ? '-' : ''}$${Math.abs(Number(expense.usd_total)).toLocaleString()}` : tzs(expense.total_amount)} />
       {expense.zmk_rate && <LabelValueListItem label="ZMK → TSh rate" value={Number(expense.zmk_rate).toLocaleString()} />}
+      {Number(expense.transaction_fee ?? 0) > 0 && <LabelValueListItem label="Pesa ya kutolea (transaction fee)" value={Number(expense.transaction_fee).toLocaleString()} />}
       {expense.outbound_border && <LabelValueListItem label="Borders" value={`Kwenda ${expense.outbound_border}${expense.return_border ? ` · Kurudi ${expense.return_border}` : ''}`} />}
     </Card>
 
@@ -61,7 +62,7 @@ export const ExpenseDetails: FC<{ expense: ExpenseOrder }> = ({ expense }) => (
               <p className="text-sm text-foreground">{line.description}</p>
               <p className="text-xs text-muted-foreground">
                 {lineLabel(line.line_category)}
-                {line.vendor ? ` · ${line.vendor.company_name}` : ''}
+                {line.vendor ? ` · ${line.vendor.company_name}${line.vendor_location ? ` ${line.vendor_location.name}` : ''}` : ''}
                 {line.booking_truck ? ` · ${line.booking_truck.truck.reg_no}` : ''}
                 {line.driver_name ? ` · ${line.driver_name}` : ''}
                 {line.line_category === 'fuel' && line.quantity ? ` · ${Number(line.quantity).toLocaleString()} L × ${line.unit_rate === null ? 'price pending' : Number(line.unit_rate).toLocaleString()}` : ''}

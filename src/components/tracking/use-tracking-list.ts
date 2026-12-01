@@ -4,22 +4,24 @@ import { useSearchParamsState } from '~/global/utils/r3/hooks'
 
 export const TRACKING_PAGE_SIZE = 10
 
-export type TrackingView = 'active' | 'go' | 'return' | 'offloaded' | 'unbooked' | 'urgent'
+export type TrackingView = 'active' | 'go' | 'return' | 'offloaded' | 'needs'
 
-/** Tabs that list trucks needing a booking instead of legs (UAT 20 Nov). */
-export const isNeedsView = (view: TrackingView): view is 'unbooked' | 'urgent' => view === 'unbooked' || view === 'urgent'
+/** The tab that lists trucks needing a booking instead of legs (UAT 2 Dec: Unbooked + Needs booking merged). */
+export const isNeedsView = (view: TrackingView): view is 'needs' => view === 'needs'
 
 type ListParams = {
   attention?: 'yes'
   client?: string
   currentPage?: string
+  /** Needs booking tab: Go or Return (booked separately). */
+  needs?: 'go' | 'return'
   q?: string
   route?: BorderRoute
   sortBy?: string
   sortOrder?: 'asc' | 'desc'
   status?: string
-  /** `completed` is the old name of the Offloaded tab (links saved before 18 Nov 2026). */
-  view?: TrackingView | 'completed'
+  /** Old names: `completed` = Offloaded (before 18 Nov), `unbooked` / `urgent` = Needs booking (before 2 Dec). */
+  view?: TrackingView | 'completed' | 'unbooked' | 'urgent'
 }
 
 /** Offloaded is a leg's final status (client request 17 Nov 2026). */
@@ -38,13 +40,15 @@ const SORT_VALUE: Record<string, (leg: TrackingLeg) => string | number> = {
 /** Tracking list state in the URL: view tab, search, filters, sort and page. */
 export function useTrackingList(legs: TrackingLeg[]) {
   const [params, setParams] = useSearchParamsState<ListParams>()
-  const view: TrackingView = params.view === 'completed' ? 'offloaded' : (params.view ?? 'active')
+  const view: TrackingView =
+    params.view === 'completed' ? 'offloaded' : params.view === 'unbooked' || params.view === 'urgent' ? 'needs' : (params.view ?? 'active')
+  const needsDirection: 'go' | 'return' = params.needs === 'return' ? 'return' : 'go'
 
   return useMemo(() => {
     const inView = (leg: TrackingLeg) =>
       isNeedsView(view) ? false : view === 'offloaded' ? isOffloaded(leg) : isOnActive(leg) && (view === 'active' || leg.booking.direction === view)
 
-    const counts: Record<Exclude<TrackingView, 'unbooked' | 'urgent'>, number> = {
+    const counts: Record<Exclude<TrackingView, 'needs'>, number> = {
       active: legs.filter(isOnActive).length,
       go: legs.filter((l) => isOnActive(l) && l.booking.direction === 'go').length,
       offloaded: legs.filter(isOffloaded).length,
@@ -79,11 +83,14 @@ export function useTrackingList(legs: TrackingLeg[]) {
       clients: [...new Set(legs.map((l) => l.booking.client?.company_name).filter(Boolean) as string[])].sort(),
       counts,
       filtered: sorted,
+      filters: { client: params.client, route: params.route, status: params.status },
+      needsDirection,
+      offloadedLegs: legs.filter(isOffloaded),
       pageRows: sorted.slice((page - 1) * TRACKING_PAGE_SIZE, page * TRACKING_PAGE_SIZE),
       search: params.q ?? '',
       setFilter: (key: keyof ListParams, value: string | undefined) => setParams({ [key]: value, currentPage: undefined }),
       totalPages,
       view,
     }
-  }, [legs, params, setParams, view])
+  }, [legs, needsDirection, params, setParams, view])
 }

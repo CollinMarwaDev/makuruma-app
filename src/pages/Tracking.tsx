@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react'
 import { ArrowUpTrayIcon, Cog6ToothIcon, TableCellsIcon } from '@heroicons/react/24/outline'
 import type { TrackingLeg } from '~/types/tracking'
-import { downloadTrackingExcel, downloadTrackingReport, fetchBookingNeeds, fetchTrackingLegs, type BookingNeeds } from '~/services/trackingService'
+import { downloadTrackingReport, fetchBookingNeeds, fetchTrackingLegs, type BookingNeeds } from '~/services/trackingService'
+import { TrackingExcelDialog } from '~/components/tracking/tracking-excel-dialog'
+import { useTrackingStatuses } from '~/components/tracking/use-tracking-statuses'
+import { isNeedsView } from '~/components/tracking/use-tracking-list'
 import { useAuth } from '~/hooks/useAuth'
 import { TrackingLegForm } from '~/components/tracking/tracking-leg-form'
 import { TrackingImportModal } from '~/components/tracking/tracking-import-modal'
@@ -18,16 +21,17 @@ import { toast } from '~/global/utils/toast'
 function Tracking() {
   const { user } = useAuth()
   const [legs, setLegs] = useState<TrackingLeg[]>([])
-  const [needs, setNeeds] = useState<BookingNeeds>({ unbooked: [], urgent: [] })
+  const [needs, setNeeds] = useState<BookingNeeds>({ all: [], unbooked: [], urgent: [] })
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<unknown>(null)
   const [reloadTrigger, setReloadTrigger] = useState(0)
-  const [isExportingExcel, setIsExportingExcel] = useState(false)
+  const [isExcelOpen, setIsExcelOpen] = useState(false)
   const [isImportOpen, setIsImportOpen] = useState(false)
   /** The open leg lives in the URL (`?leg=`) so a tracking detail can be linked and survives a refresh. */
   const [params, setParams] = useSearchParamsState<{ leg?: string }>()
   const openLegId = params.leg ? Number(params.leg) : null
-  const { filtered } = useTrackingList(legs)
+  const { filtered, filters, offloadedLegs, view } = useTrackingList(legs)
+  const { statusLabel } = useTrackingStatuses()
 
   useEffect(() => {
     let cancelled = false
@@ -56,16 +60,6 @@ function Tracking() {
     }
   }
 
-  async function handleExportExcel() {
-    setIsExportingExcel(true)
-    try {
-      await downloadTrackingExcel(filtered.map((leg) => leg.id))
-    } catch (err) {
-      toast.error(getErrorMessage(err))
-    } finally {
-      setIsExportingExcel(false)
-    }
-  }
 
   return (
     <div className="min-h-screen space-y-6 bg-background p-4 md:p-8">
@@ -82,9 +76,11 @@ function Tracking() {
               <Cog6ToothIcon className="size-4" /> Manage statuses
             </ButtonLink>
           )}
-          <Button variant="outline" disabled={filtered.length === 0} loading={isExportingExcel} loadingText="Preparing…" onClick={() => void handleExportExcel()} className="px-4">
-            <TableCellsIcon className="size-4" /> Download Excel ({filtered.length})
-          </Button>
+          {!isNeedsView(view) && (
+            <Button variant="outline" onClick={() => setIsExcelOpen(true)} className="px-4">
+              <TableCellsIcon className="size-4" /> Download Excel ({filtered.length})
+            </Button>
+          )}
           <Button variant="outline" onClick={() => setIsImportOpen(true)} className="px-4">
             <ArrowUpTrayIcon className="size-4" /> Upload Excel
           </Button>
@@ -112,6 +108,16 @@ function Tracking() {
       )}
 
       <TrackingImportModal open={isImportOpen} onClose={() => setIsImportOpen(false)} onImported={refresh} />
+      <TrackingExcelDialog
+        key={isExcelOpen ? 'open' : 'closed'}
+        open={isExcelOpen}
+        onClose={() => setIsExcelOpen(false)}
+        legs={filtered}
+        offloadedLegs={offloadedLegs}
+        filters={filters}
+        statusLabel={statusLabel}
+        view={view}
+      />
 
       <SlideOver open={openLegId !== null} onClose={() => openLeg(null)}>
         <SlideOver.Panel size="3xl" className="max-w-[calc(100vw-2.5rem)]">

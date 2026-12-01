@@ -3,7 +3,7 @@ import { Plus, Trash2 } from 'lucide-react'
 import { CURRENCIES } from '~/constants/expenseLineCategories'
 import type { Currency } from '~/types/expense'
 import { TruckSetField } from '~/components/expense-form/truck-set-field'
-import { rowTotal, type LineRow } from '~/components/expense-form/expense-form-utils'
+import type { LineRow } from '~/components/expense-form/expense-form-utils'
 import type { ExpenseFormState } from '~/components/expense-form/use-expense-form'
 
 interface FuelLinesProps {
@@ -15,8 +15,9 @@ const small = 'w-full rounded-lg bg-secondary px-2 py-1.5 text-sm text-foregroun
 const tiny = 'rounded-lg bg-card px-2 py-1 text-xs text-foreground ring-1 ring-border'
 
 /**
- * Fuel lines: truck and litres are required; the driver comes from the truck (can be changed, UAT 20 Nov);
- * the price per litre and the filling date may come later (Expense UAT req. 7).
+ * Fuel (Mafuta) lines: truck and litres are required; the driver comes from the truck (can be changed, UAT 20 Nov);
+ * the price per litre and the filling date may come later (Expense UAT req. 7). UAT 2 Dec: the vendor's station is
+ * picked per line (automatic when the vendor has one), the description is optional and the exchange rates are on the order.
  */
 export const FuelLines: FC<FuelLinesProps> = ({ form }) => {
   /** Trip and Truck lines pick trucks, each with its own litres and driver. */
@@ -35,7 +36,7 @@ export const FuelLines: FC<FuelLinesProps> = ({ form }) => {
   return (
     <section className="space-y-3">
       <div className="flex items-center justify-between">
-        <h3 className="text-sm font-semibold text-foreground">Fuel lines</h3>
+        <h3 className="text-sm font-semibold text-foreground">Mafuta (fuel) lines</h3>
         <button type="button" onClick={form.addRow} className="flex items-center gap-1 text-xs font-medium text-primary hover:underline">
           <Plus size={12} /> Add line
         </button>
@@ -43,18 +44,20 @@ export const FuelLines: FC<FuelLinesProps> = ({ form }) => {
 
       {form.rows.map((row, index) => {
         const id = (name: string) => `${name}-${row.key}`
-        const total = rowTotal(row, form.category, form.type)
+        const total = form.fuelLineTotal(row)
+        const locations = form.locationsOf(row.vendorId)
         const priceChanged = row.groupKey ? form.changedPriceGroups.includes(row.groupKey) : false
         return (
           <div key={row.key} className="space-y-2 rounded-lg bg-surface p-3 ring-1 ring-border">
-            <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
+            <div className="grid grid-cols-1 gap-2 md:grid-cols-4">
               <div>
                 <label htmlFor={id('vendor')} className="mb-1 block text-xs text-muted-foreground">Vendor</label>
                 <select
                   id={id('vendor')}
                   value={row.vendorId}
                   onChange={(e) => {
-                    form.updateRow(row.key, { vendorId: e.target.value })
+                    const only = form.locationsOf(e.target.value)
+                    form.updateRow(row.key, { vendorId: e.target.value, vendorLocationId: only.length === 1 ? String(only[0].id) : '' })
                     form.vendorChosen(e.target.value)
                   }}
                   className={small}
@@ -64,7 +67,28 @@ export const FuelLines: FC<FuelLinesProps> = ({ form }) => {
                 </select>
               </div>
               <div>
-                <label htmlFor={id('description')} className="mb-1 block text-xs text-muted-foreground">Description</label>
+                <label htmlFor={id('location')} className="mb-1 block text-xs text-muted-foreground">Location (station)</label>
+                <select
+                  id={id('location')}
+                  value={row.vendorLocationId}
+                  disabled={locations.length === 0}
+                  onChange={(e) => form.updateRow(row.key, { vendorLocationId: e.target.value })}
+                  className={small}
+                >
+                  {locations.length === 0 ? (
+                    <option value="">{row.vendorId ? 'No locations' : '— Vendor first —'}</option>
+                  ) : (
+                    <>
+                      {locations.length > 1 && <option value="">— Select —</option>}
+                      {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+                    </>
+                  )}
+                </select>
+              </div>
+              <div>
+                <label htmlFor={id('description')} className="mb-1 block text-xs text-muted-foreground">
+                  Description <span className="text-muted-foreground">(optional)</span>
+                </label>
                 <input id={id('description')} value={row.description} placeholder="e.g. Diesel" onChange={(e) => form.updateRow(row.key, { description: e.target.value })} className={small} />
               </div>
               <div>
@@ -89,12 +113,6 @@ export const FuelLines: FC<FuelLinesProps> = ({ form }) => {
                 </label>
                 <input id={id('filled')} type="date" max={new Date().toISOString().slice(0, 10)} value={row.filledAt} onChange={(e) => form.updateRow(row.key, { filledAt: e.target.value })} className={small} />
               </div>
-              {row.currency !== 'TZS' && (
-                <div className="w-40">
-                  <label htmlFor={id('rate')} className="mb-1 block text-xs text-muted-foreground">Exchange rate</label>
-                  <input id={id('rate')} inputMode="decimal" value={row.exchangeRate} onChange={(e) => form.updateRow(row.key, { exchangeRate: e.target.value })} className={small} />
-                </div>
-              )}
               {!isTrip && (
                 <>
                   <div className="w-40">
@@ -144,7 +162,7 @@ export const FuelLines: FC<FuelLinesProps> = ({ form }) => {
                 {row.unitRate.trim() === '' ? (
                   <span className="font-semibold text-status-yellow-pc">price pending</span>
                 ) : (
-                  <span className="font-semibold text-foreground">TZS {total.toLocaleString()}</span>
+                  <span className="font-semibold text-foreground">{form.payoutCurrency === 'USD' ? 'USD' : 'TZS'} {total.toLocaleString()}</span>
                 )}
               </p>
               {form.rows.length > 1 && (

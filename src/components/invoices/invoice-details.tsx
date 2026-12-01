@@ -36,7 +36,16 @@ export const InvoiceDetails: FC<{ invoice: Invoice }> = ({ invoice: listInvoice 
         <LabelValueListItem label="Status" value={<InvoiceStatusBadge status={shown.status} />} />
         <LabelValueListItem label="Booking" value={shown.booking.booking_number} />
         <LabelValueListItem label="Client" value={shown.booking.client.company_name} />
-        <LabelValueListItem label="Consignee" value={shown.consignee_name ?? shown.booking.client.company_name} />
+        <LabelValueListItem
+          label="Consignee"
+          value={
+            <span className="whitespace-pre-line text-right">
+              {shown.printed_consignee
+                ? [shown.printed_consignee.name, shown.printed_consignee.address].filter(Boolean).join('\n') + (shown.printed_consignee.overridden ? '\n(this invoice only)' : '')
+                : shown.booking.client.company_name}
+            </span>
+          }
+        />
         <LabelValueListItem label="Date" value={shown.invoice_date.slice(0, 10)} />
         <LabelValueListItem label="Exchange rate" value={Number(shown.exchange_rate).toLocaleString()} />
         <LabelValueListItem label="Total" value={money(shown.total_amount)} />

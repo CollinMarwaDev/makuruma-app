@@ -15,7 +15,7 @@ export const VendorDetails: FC<{ vendor: Vendor }> = ({ vendor }) => {
     <LabelValueListItem label="Type" value={<VendorTypeBadge type={vendor.vendor_type} name={typeName(vendor.vendor_type)} />} />
     <LabelValueListItem label="Usual payment" value={vendor.payment_mode === 'on_spot' ? 'On the spot' : 'Bill-based'} />
     <LabelValueListItem label="Phone" value={vendor.phone ?? '—'} />
-    <LabelValueListItem label="Location" value={vendor.location ?? '—'} />
+    <LabelValueListItem label="Locations" value={vendor.locations?.length ? vendor.locations.map((l) => l.name).join(', ') : (vendor.location ?? '—')} />
   </Card>
   )
 }

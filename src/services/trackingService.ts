@@ -93,10 +93,10 @@ export async function downloadTrackingReport(leg: TrackingLeg): Promise<void> {
  * The client's GOING / RETURN tracking sheet for the given legs (the ones on screen) — the one format for every
  * tracking download, ready to edit and upload (contract 2.2 A; tracking req. 10).
  */
-export async function downloadTrackingExcel(legIds: number[]): Promise<void> {
+export async function downloadTrackingExcel(legIds: number[], title = 'MAKURUMA TRACKING'): Promise<void> {
   const today = new Date().toLocaleDateString('en-GB').replaceAll('/', '.')
   const response = await fetch(`${API_BASE_URL}/tracking/export-excel`, {
-    body: JSON.stringify({ ids: legIds }),
+    body: JSON.stringify({ ids: legIds, title }),
     headers: { ...authHeaders('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'), 'Content-Type': 'application/json' },
     method: 'POST',
   })
@@ -104,7 +104,8 @@ export async function downloadTrackingExcel(legIds: number[]): Promise<void> {
   const url = window.URL.createObjectURL(await response.blob())
   const link = document.createElement('a')
   link.href = url
-  link.download = `MAKURUMA TRACKING ${today}.xlsx`
+  // UAT 2 Dec: the name says what is inside, e.g. "MAKURUMA - POLITRA TRACKING 02.12.2026.xlsx".
+  link.download = `${title.replace(/[^\p{L}\p{N} \-_.()]/gu, ' ').replace(/\s+/g, ' ').trim().toUpperCase() || 'MAKURUMA TRACKING'} ${today}.xlsx`
   document.body.appendChild(link)
   link.click()
   link.remove()
@@ -154,7 +155,25 @@ const lastLegSchema = z.object({
   offloading_point: z.string().nullable(),
 })
 
+const needRowSchema = z.object({
+  booking_number: z.string().nullable(),
+  client: z.string().nullable(),
+  days_idle: z.number().nullable(),
+  detail: z.string(),
+  driver: z.string().nullable(),
+  driver_phone: z.string().nullable(),
+  leg_id: z.number().nullable(),
+  location: z.string().nullable(),
+  needs: z.enum(['go', 'return']),
+  reason: z.enum(['offloaded', 'never_booked', 'reached_border']),
+  status: z.string().nullable(),
+  trailer: z.string().nullable(),
+  truck: z.object({ id: z.number(), reg_no: z.string() }),
+})
+
 const bookingNeedsSchema = z.object({
+  /** UAT 2 Dec: idle and urgent trucks in one list. */
+  all: z.array(needRowSchema),
   unbooked: z.array(
     z.object({
       days_idle: z.number().nullable(),
@@ -190,6 +209,16 @@ export type BookingNeeds = z.infer<typeof bookingNeedsSchema>
 /** Trucks with no booking, and trucks near the border that need their next booking (UAT 20 Nov). */
 export async function fetchBookingNeeds(): Promise<BookingNeeds> {
   return bookingNeedsSchema.parse(await apiClient('/tracking/booking-needs'))
+}
+
+/** UAT 2 Dec: the Needs booking list for Go or Return as Excel (truck, location, booking type, idle days). */
+export async function downloadBookingNeedsExcel(direction: 'go' | 'return'): Promise<void> {
+  const today = new Date().toLocaleDateString('en-GB').replaceAll('/', '.')
+  return downloadBlob(
+    `/tracking/booking-needs/export?needs=${direction}`,
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    `MAKURUMA - NEEDS ${direction.toUpperCase()} BOOKING ${today}.xlsx`
+  )
 }
 
 // --- Statuses (contract 2.2 D-4) ----------------------------------------------

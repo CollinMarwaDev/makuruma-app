@@ -34,6 +34,7 @@ export interface ExpenseLineInput {
   quantity?: string
   unit_rate?: string
   vendor_id?: string
+  vendor_location_id?: string
 }
 
 /** Header fields that can be set on create and changed while the order is pending. */
@@ -56,6 +57,7 @@ export interface ExpenseHeaderData {
   usd_rate?: string
   vendor_id?: number
   zmk_rate?: string
+  transaction_fee?: string | null
 }
 
 export interface CreateExpenseData extends ExpenseHeaderData {

@@ -55,8 +55,16 @@ export function useExpenseForm({ expense, onSaved }: ExpenseFormOptions) {
   const [templateId, setTemplateId] = useState(expense?.route_template_id ? String(expense.route_template_id) : '')
   const [outboundBorder, setOutboundBorder] = useState(expense?.outbound_border ?? '')
   const [returnBorder, setReturnBorder] = useState(expense?.return_border ?? '')
-  const [zmkRate, setZmkRate] = useState(expense?.zmk_rate ? String(Number(expense.zmk_rate)) : '')
-  const [usdRate, setUsdRate] = useState(expense?.usd_rate ? String(Number(expense.usd_rate)) : '')
+  /** Fuel orders saved before 2 Dec kept the rate on each line: start from it. */
+  const lineRate = (currency: 'ZMK' | 'USD') => {
+    const line = expense?.expense_type === 'fuel' ? expense.lines.find((l) => l.currency === currency) : undefined
+    return line ? String(Number(line.exchange_rate)) : ''
+  }
+  const [zmkRate, setZmkRate] = useState(expense?.zmk_rate ? String(Number(expense.zmk_rate)) : lineRate('ZMK'))
+  const [usdRate, setUsdRate] = useState(expense?.usd_rate ? String(Number(expense.usd_rate)) : lineRate('USD'))
+  // UAT 2 Dec: optional cash withdrawal / transaction fee on a fuel order, off by default.
+  const [feeEnabled, setFeeEnabled] = useState(Number(expense?.transaction_fee ?? 0) > 0)
+  const [transactionFee, setTransactionFee] = useState(expense?.transaction_fee ? String(Number(expense.transaction_fee)) : '')
   const [templates, setTemplates] = useState<RouteTemplate[]>([])
   const [parentOrderId, setParentOrderId] = useState(expense?.parent_order_id ? String(expense.parent_order_id) : '')
   const [goOrders, setGoOrders] = useState<ExpenseListItem[]>([])
@@ -114,9 +122,21 @@ export function useExpenseForm({ expense, onSaved }: ExpenseFormOptions) {
   const totals = vibaliTotals(rows, zmkRate, usdRate, activeForm === 'route' || isCongo)
   /** Vibali Congo is USD only (req. 21). */
   const blankRow = (): LineRow => ({ ...newRow(), currency: isCongo ? 'USD' : 'TZS' })
-  const total = isVibaliForm ? totals.grand : rows.reduce((sum, row) => sum + rowTotal(row, category, type), 0)
-  const lineVendors = vendors.filter((v) => v.vendor_type === 'fuel')
   const isFuel = type === 'fuel'
+  /** Fuel (UAT 2 Dec): one ZMK → TSh and one USD → TSh rate for the whole order, like the Vibali forms. */
+  const withOrderRate = (row: LineRow): LineRow =>
+    isFuel ? { ...row, exchangeRate: row.currency === 'ZMK' ? zmkRate : row.currency === 'USD' ? usdRate || '1' : '1' } : row
+  /** Paid to the driver in TSh, or in USD when every line is in USD. */
+  const payoutCurrency: 'TZS' | 'USD' = isFuel && rows.length > 0 && rows.every((r) => r.currency === 'USD') ? 'USD' : 'TZS'
+  const lineTzs = (row: LineRow) => rowTotal(withOrderRate(row), category, type)
+  /** A fuel line's amount in the payout currency (TSh, or USD on an all-USD order). */
+  const fuelLineTotal = (row: LineRow) => (payoutCurrency === 'USD' ? rowTotal({ ...row, currency: 'TZS' }, category, type) : lineTzs(row))
+  const fee = isFuel && feeEnabled ? Number(transactionFee) || 0 : 0
+  const feeTzs = payoutCurrency === 'USD' ? fee * (Number(usdRate) || 1) : fee
+  const total = isVibaliForm ? totals.grand : rows.reduce((sum, row) => sum + lineTzs(row), 0) + feeTzs
+  const fuelTotalInPayout = rows.reduce((sum, row) => sum + fuelLineTotal(row), 0) + fee
+  const lineVendors = vendors.filter((v) => v.vendor_type === 'fuel')
+  const locationsOf = (vendorId: string) => vendors.find((v) => String(v.id) === vendorId)?.locations ?? []
   const changedPriceGroups = isEditMode && isFuel ? changedPrices(initialRows, rows) : []
   const missingPrice = isFuel && rows.some((r) => r.unitRate.trim() === '')
 
@@ -219,6 +239,12 @@ export function useExpenseForm({ expense, onSaved }: ExpenseFormOptions) {
     if (category === 'truck' && truckIds.length === 0) return 'Select at least one truck for a Truck expense.'
     if (isFuel && paymentMode === 'on_spot' && missingPrice) return 'Fuel paid on the spot needs the price per litre on every line.'
     if (changedPriceGroups.length > 0 && !priceChangeReason.trim()) return 'Give a reason for changing a fuel price that was already set.'
+    if (isFuel) {
+      if (rows.some((r) => r.currency === 'ZMK') && !(Number(zmkRate) > 0)) return 'Enter the ZMK → TSh rate for this order.'
+      if (payoutCurrency === 'TZS' && rows.some((r) => r.currency === 'USD') && !(Number(usdRate) > 0)) return 'Enter the USD → TSh rate for this order.'
+      if (rows.some((r) => r.vendorId && !r.vendorLocationId && locationsOf(r.vendorId).length > 1)) return 'Choose the vendor location (station) on every line.'
+      if (feeEnabled && !(Number(transactionFee) > 0)) return 'Enter the transaction fee, or switch it off.'
+    }
     if (isVibaliForm) {
       if (rows.some((r) => r.currency === 'ZMK') && !(Number(zmkRate) > 0)) return 'Enter the ZMK → TSh rate for this order.'
       if (activeForm === 'general' && rows.some((r) => r.currency === 'USD') && !(Number(usdRate) > 0)) return 'Enter the USD → TSh rate for this order.'
@@ -247,6 +273,7 @@ export function useExpenseForm({ expense, onSaved }: ExpenseFormOptions) {
       payment_account_id: paymentAccountId ? Number(paymentAccountId) : undefined,
       payment_date: paymentDate || undefined,
       payment_mode: isFuel ? paymentMode : undefined,
+      transaction_fee: isFuel ? (feeEnabled ? transactionFee : null) : undefined,
       price_change_reason: changedPriceGroups.length > 0 ? priceChangeReason.trim() : undefined,
       reference_no: referenceNo.trim(),
       vendor_id: type.startsWith('vibali') && vendorId ? Number(vendorId) : undefined,
@@ -284,7 +311,15 @@ export function useExpenseForm({ expense, onSaved }: ExpenseFormOptions) {
     changeType,
     changedPriceGroups,
     driverOf,
+    feeEnabled,
+    fuelLineTotal,
+    fuelTotalInPayout,
     lineTruckOptions,
+    locationsOf,
+    payoutCurrency,
+    setFeeEnabled,
+    setTransactionFee,
+    transactionFee,
     error,
     initiatedBy: expense?.initiated_by ?? user?.name ?? '',
     isEditMode,

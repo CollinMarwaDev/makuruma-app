@@ -10,7 +10,7 @@ import { VibaliHeader } from '~/components/expense-form/vibali-header'
 import { VibaliLines } from '~/components/expense-form/vibali-lines'
 import { PaymentAccountField } from '~/components/expense-form/payment-account-field'
 import { TruckSetField } from '~/components/expense-form/truck-set-field'
-import { useExpenseForm, type ExpenseFormOptions } from '~/components/expense-form/use-expense-form'
+import { useExpenseForm, type ExpenseFormOptions, type ExpenseFormState } from '~/components/expense-form/use-expense-form'
 
 const fieldClass = 'w-full bg-secondary ring-1 ring-border rounded-lg px-3 py-2 text-sm text-foreground disabled:opacity-60'
 const labelClass = 'mb-1 block text-sm font-medium text-foreground'
@@ -157,7 +157,10 @@ const ExpenseForm: FC<ExpenseFormOptions> = (props) => {
       {form.isVibaliForm && <VibaliHeader form={form} fieldClass={fieldClass} labelClass={labelClass} />}
 
       {form.isFuel ? (
-        <FuelLines form={form} fieldClass={fieldClass} />
+        <>
+          <FuelLines form={form} fieldClass={fieldClass} />
+          <FuelMoney form={form} />
+        </>
       ) : form.isVibaliForm ? (
         <VibaliLines form={form} />
       ) : (
@@ -172,10 +175,16 @@ const ExpenseForm: FC<ExpenseFormOptions> = (props) => {
       )}
 
       <div className="flex items-center justify-between rounded-lg bg-surface-2 p-3 ring-1 ring-border">
-        <span className="text-sm font-medium text-muted-foreground">{form.isCongo && form.isVibaliForm ? 'Total (USD)' : form.isVibaliForm ? 'Grand total (TSh)' : 'Total (TZS)'}</span>
+        <span className="text-sm font-medium text-muted-foreground">
+          {form.isCongo && form.isVibaliForm ? 'Total (USD)' : form.isVibaliForm ? 'Grand total (TSh)' : form.isFuel && form.payoutCurrency === 'USD' ? 'Total to the driver (USD)' : 'Total (TZS)'}
+        </span>
         <span className="text-right">
           <span className="block text-lg font-bold text-foreground">
-            {form.isCongo && form.isVibaliForm ? `$${form.totals.perCurrency.USD.toLocaleString()}` : `TZS ${form.total.toLocaleString()}`}
+            {form.isCongo && form.isVibaliForm
+              ? `$${form.totals.perCurrency.USD.toLocaleString()}`
+              : form.isFuel && form.payoutCurrency === 'USD'
+                ? `$${form.fuelTotalInPayout.toLocaleString()}`
+                : `TZS ${form.total.toLocaleString()}`}
           </span>
           {form.activeForm === 'route' && form.totals.perCurrency.USD > 0 && <span className="block text-xs text-muted-foreground">+ ${form.totals.perCurrency.USD.toLocaleString()} kept in USD</span>}
           {form.missingPrice && <span className="block text-xs text-status-yellow-pc">Some prices are pending; the total grows when they are entered.</span>}
@@ -186,6 +195,67 @@ const ExpenseForm: FC<ExpenseFormOptions> = (props) => {
         {form.isEditMode ? 'Save changes' : `Create ${expenseTypeLabel(form.type)} order`}
       </Button>
     </form>
+  )
+}
+
+/**
+ * Fuel (Mafuta) money (UAT 2 Dec): the ZMK → TSh / USD → TSh rate for the order, and the optional cash withdrawal /
+ * transaction fee ("pesa ya kutolea"), off by default, added to the total the driver receives.
+ */
+function FuelMoney({ form }: { form: ExpenseFormState }) {
+  const hasZmk = form.rows.some((r) => r.currency === 'ZMK')
+  const hasUsd = form.rows.some((r) => r.currency === 'USD')
+  const fuelOnly = form.fuelTotalInPayout - (form.feeEnabled ? Number(form.transactionFee) || 0 : 0)
+  const unit = form.payoutCurrency === 'USD' ? 'USD' : 'TSh'
+
+  return (
+    <section className="space-y-3 rounded-lg bg-surface p-3 ring-1 ring-border">
+      {(hasZmk || hasUsd) && (
+        <div className="flex flex-wrap gap-3">
+          {hasZmk && (
+            <div className="w-48">
+              <label htmlFor="fuel-zmk-rate" className="mb-1 block text-xs text-muted-foreground">ZMK → TSh rate (this order)</label>
+              <input id="fuel-zmk-rate" inputMode="decimal" value={form.zmkRate} placeholder="e.g. 138" onChange={(e) => form.setZmkRate(e.target.value)} className={fieldClass} />
+            </div>
+          )}
+          {hasUsd && (
+            <div className="w-48">
+              <label htmlFor="fuel-usd-rate" className="mb-1 block text-xs text-muted-foreground">
+                USD → TSh rate {form.payoutCurrency === 'USD' && <span>(optional)</span>}
+              </label>
+              <input id="fuel-usd-rate" inputMode="decimal" value={form.usdRate} placeholder="e.g. 2500" onChange={(e) => form.setUsdRate(e.target.value)} className={fieldClass} />
+            </div>
+          )}
+          <p className="basis-full text-xs text-muted-foreground">
+            {form.payoutCurrency === 'USD' ? 'Every line is in USD, so the driver is paid and the form is printed in USD.' : 'The driver is paid in TSh: Kwacha and dollar lines are converted with these rates.'}
+          </p>
+        </div>
+      )}
+
+      <div className="space-y-2">
+        <label className="flex cursor-pointer items-center gap-2 text-sm text-foreground">
+          <input type="checkbox" checked={form.feeEnabled} onChange={(e) => form.setFeeEnabled(e.target.checked)} className="cursor-pointer" />
+          Add cash withdrawal / transaction fee (pesa ya kutolea)
+        </label>
+        {form.feeEnabled && (
+          <div className="w-56 pl-6">
+            <label htmlFor="fuel-fee" className="mb-1 block text-xs text-muted-foreground">Fee ({unit})</label>
+            <input id="fuel-fee" inputMode="decimal" value={form.transactionFee} placeholder="e.g. 15000" onChange={(e) => form.setTransactionFee(e.target.value)} className={fieldClass} />
+          </div>
+        )}
+      </div>
+
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
+        <dt className="text-muted-foreground">Pesa ya mafuta (fuel)</dt>
+        <dd className="text-right text-foreground">{unit} {fuelOnly.toLocaleString()}</dd>
+        {form.feeEnabled && (
+          <>
+            <dt className="text-muted-foreground">Pesa ya kutolea (fee)</dt>
+            <dd className="text-right text-foreground">{unit} {(Number(form.transactionFee) || 0).toLocaleString()}</dd>
+          </>
+        )}
+      </dl>
+    </section>
   )
 }
 

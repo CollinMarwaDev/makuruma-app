@@ -31,6 +31,8 @@ export interface ExpenseLine {
   quantity: string | null
   unit_rate: string | null
   vendor: { id: number; company_name: string } | null
+  /** Fuel: the vendor's station that filled the truck (UAT 2 Dec). */
+  vendor_location?: { id: number; name: string } | null
 }
 
 export interface ExpenseBooking {
@@ -87,6 +89,8 @@ export interface ExpenseOrder {
   usd_total: string
   vendor_id: number | null
   zmk_rate: string | null
+  /** Fuel: cash withdrawal / transaction fee ("pesa ya kutolea") in TSh, or USD when every line is USD (UAT 2 Dec). */
+  transaction_fee?: string | null
 }
 
 /** A row of the Expenses list (UAT 20 Nov: the list no longer loads lines; open an order for the details). */

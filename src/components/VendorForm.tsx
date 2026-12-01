@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { Plus, Trash2 } from 'lucide-react'
 import { Button } from '~/global/components/button'
 import { createVendor, updateVendor } from '../services/vendorService'
 import type { Vendor } from '../types/partner'
@@ -17,7 +18,11 @@ function VendorForm({ vendor, onSaved }: VendorFormProps) {
   const [vendorType, setVendorType] = useState(vendor?.vendor_type ?? 'fuel')
   const [paymentMode, setPaymentMode] = useState<'on_spot' | 'bill'>(vendor?.payment_mode ?? 'bill')
   const [phone, setPhone] = useState(vendor?.phone ?? '')
-  const [location, setLocation] = useState(vendor?.location ?? '')
+  /** UAT 2 Dec: one vendor, many stations (e.g. Mabena: Kibaha, Tunduma). */
+  const [locations, setLocations] = useState<{ id?: number; key: string; name: string }[]>(() => {
+    const saved = vendor?.locations?.length ? vendor.locations : vendor?.location ? [{ id: undefined, name: vendor.location }] : []
+    return saved.length ? saved.map((l) => ({ id: l.id, key: crypto.randomUUID(), name: l.name })) : [{ key: crypto.randomUUID(), name: '' }]
+  })
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -27,7 +32,9 @@ function VendorForm({ vendor, onSaved }: VendorFormProps) {
     setIsSubmitting(true)
 
     try {
-      const payload = { company_name: companyName, location, payment_mode: paymentMode, phone, vendor_type: vendorType }
+      const named = locations.map((l) => ({ id: l.id, name: l.name.trim() })).filter((l) => l.name)
+      if (new Set(named.map((l) => l.name.toLowerCase())).size !== named.length) throw new Error('Each location must have a different name.')
+      const payload = { company_name: companyName, locations: named, payment_mode: paymentMode, phone, vendor_type: vendorType }
       if (isEditMode) {
         await updateVendor(vendor.id, payload)
       } else {
@@ -98,16 +105,36 @@ function VendorForm({ vendor, onSaved }: VendorFormProps) {
         <p className="mt-1 text-xs text-muted-foreground">Prefills the payment on new fuel orders for this vendor.</p>
       </div>
 
-      <div className="mb-6">
-        <label className="block text-sm font-medium text-foreground mb-1">Location</label>
-        <input
-          type="text"
-          value={location}
-          onChange={(e) => setLocation(e.target.value)}
-          placeholder="e.g. Tunduma, Dar es Salaam"
-          className="w-full bg-secondary ring-1 ring-border rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-brand"
-        />
-      </div>
+      <fieldset className="mb-6">
+        <legend className="block text-sm font-medium text-foreground mb-1">Locations (stations)</legend>
+        <p className="mb-2 text-xs text-muted-foreground">
+          Register the vendor once and add each place it serves trucks. Fuel orders pick the location; it prints in the heading, e.g. "MAFUTA Mabena Kibaha".
+        </p>
+        <div className="space-y-2">
+          {locations.map((l, i) => (
+            <div key={l.key} className="flex items-center gap-2">
+              <input
+                aria-label={`Location ${i + 1}`}
+                type="text"
+                value={l.name}
+                onChange={(e) => setLocations((prev) => prev.map((x) => (x.key === l.key ? { ...x, name: e.target.value } : x)))}
+                placeholder="e.g. Kibaha, Tunduma"
+                className="w-full bg-secondary ring-1 ring-border rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-brand"
+              />
+              {locations.length > 1 && (
+                <button type="button" aria-label={`Remove location ${l.name || i + 1}`} onClick={() => setLocations((prev) => prev.filter((x) => x.key !== l.key))}
+                  className="rounded-lg p-2 text-muted-foreground hover:bg-status-red-bg hover:text-status-red-pc">
+                  <Trash2 size={14} />
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+        <button type="button" onClick={() => setLocations((prev) => [...prev, { key: crypto.randomUUID(), name: '' }])}
+          className="mt-2 flex items-center gap-1 text-xs font-medium text-primary hover:underline">
+          <Plus size={12} /> Add location
+        </button>
+      </fieldset>
 
       <Button type="submit" className="w-full" loading={isSubmitting} loadingText="Saving…">
         {isEditMode ? 'Update Vendor' : 'Save Vendor'}

@@ -1,5 +1,5 @@
 import type { FC } from 'react'
-import { EyeIcon, PencilSquareIcon, TrashIcon } from '@heroicons/react/24/outline'
+import { ArrowsRightLeftIcon, EyeIcon, PencilSquareIcon, TrashIcon } from '@heroicons/react/24/outline'
 import type { Vendor } from '~/types/partner'
 import { Badge } from '~/global/components/badge'
 import type { ColumnHeader } from '~/global/components/table'
@@ -12,6 +12,8 @@ interface VendorsTableSectionProps {
   onCreate: () => void
   onDelete: (vendor: Vendor) => void
   onEdit: (vendor: Vendor) => void
+  /** UAT 2 Dec: turn a duplicate vendor (e.g. "Mabena Tunduma") into a location of another. */
+  onMerge?: (vendor: Vendor) => void
   onView: (vendor: Vendor) => void
   vendors: Vendor[]
 }
@@ -20,13 +22,13 @@ const HEADERS: ColumnHeader[] = [
   { id: 'company', label: 'Company' },
   { id: 'type', label: 'Type' },
   { canSort: false, id: 'phone', label: 'Phone' },
-  { canSort: false, id: 'location', label: 'Location' },
+  { canSort: false, id: 'location', label: 'Locations' },
 ]
 
 const LIST: ListConfig<Vendor> = {
   defaultSort: { by: 'company', order: 'asc' },
   filters: { type: (v, value) => v.vendor_type === value },
-  search: (v) => [v.company_name, v.phone, v.location],
+  search: (v) => [v.company_name, v.phone, v.location, ...(v.locations ?? []).map((l) => l.name)],
   sort: { company: (v) => v.company_name.toLowerCase(), type: (v) => v.vendor_type },
 }
 
@@ -35,7 +37,7 @@ export const VendorTypeBadge: FC<{ name: string; type: Vendor['vendor_type'] }> 
 )
 
 /** Vendors list: search, vendor-type filter, sortable table, View / Edit / Delete. */
-export const VendorsTableSection: FC<VendorsTableSectionProps> = ({ isLoading, onCreate, onDelete, onEdit, onView, vendors }) => {
+export const VendorsTableSection: FC<VendorsTableSectionProps> = ({ isLoading, onCreate, onDelete, onEdit, onMerge, onView, vendors }) => {
   const { typeName, types } = useVendorTypes()
 
   return (
@@ -59,6 +61,7 @@ export const VendorsTableSection: FC<VendorsTableSectionProps> = ({ isLoading, o
     menuItems={(vendor) => [
       { icon: EyeIcon, label: 'View', onClick: () => onView(vendor) },
       { icon: PencilSquareIcon, label: 'Edit', onClick: () => onEdit(vendor) },
+      ...(onMerge ? [{ icon: ArrowsRightLeftIcon, label: 'Merge into another vendor…', onClick: () => onMerge(vendor) }] : []),
       { icon: TrashIcon, label: 'Delete', onClick: () => onDelete(vendor) },
     ]}
     cells={(vendor) => (
@@ -66,7 +69,7 @@ export const VendorsTableSection: FC<VendorsTableSectionProps> = ({ isLoading, o
         <RecordCell className="font-medium">{vendor.company_name}</RecordCell>
         <RecordCell><VendorTypeBadge type={vendor.vendor_type} name={typeName(vendor.vendor_type)} /></RecordCell>
         <RecordCell className="text-muted-foreground">{vendor.phone ?? '—'}</RecordCell>
-        <RecordCell className="text-muted-foreground">{vendor.location ?? '—'}</RecordCell>
+        <RecordCell className="text-muted-foreground">{vendor.locations?.length ? vendor.locations.map((l) => l.name).join(', ') : (vendor.location ?? '—')}</RecordCell>
       </>
     )}
   />

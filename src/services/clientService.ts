@@ -5,6 +5,12 @@ export interface ClientFormData {
   company_name: string
   email: string
   phone: string
+  short_code?: string
+  allows_advance_invoice?: boolean
+  consignee_name?: string | null
+  consignee_address?: string | null
+  consignee_tin?: string | null
+  consignee_vrn?: string | null
 }
 
 export async function fetchClients(): Promise<Client[]> {
