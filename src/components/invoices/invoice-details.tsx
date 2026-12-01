@@ -12,7 +12,7 @@ import { invoiceTypeLabel } from '~/constants/invoiceTypes'
 
 const money = (value: string | number) => `$ ${Number(value).toLocaleString()}`
 
-/** Invoice "View" slide-over: header, per-truck lines (route, cargo, ETA) and trucks still to invoice (contract 2.4). */
+/** Invoice "View" slide-over: header, per-truck lines (route, cargo, loading date) and trucks still to invoice (contract 2.4). */
 export const InvoiceDetails: FC<{ invoice: Invoice }> = ({ invoice: listInvoice }) => {
   const [invoice, setInvoice] = useState<Invoice | null>(null)
   const [error, setError] = useState<string>()
@@ -36,6 +36,7 @@ export const InvoiceDetails: FC<{ invoice: Invoice }> = ({ invoice: listInvoice 
         <LabelValueListItem label="Status" value={<InvoiceStatusBadge status={shown.status} />} />
         <LabelValueListItem label="Booking" value={shown.booking.booking_number} />
         <LabelValueListItem label="Client" value={shown.booking.client.company_name} />
+        <LabelValueListItem label="Consignee" value={shown.consignee_name ?? shown.booking.client.company_name} />
         <LabelValueListItem label="Date" value={shown.invoice_date.slice(0, 10)} />
         <LabelValueListItem label="Exchange rate" value={Number(shown.exchange_rate).toLocaleString()} />
         <LabelValueListItem label="Total" value={money(shown.total_amount)} />
@@ -53,11 +54,11 @@ export const InvoiceDetails: FC<{ invoice: Invoice }> = ({ invoice: listInvoice 
             return (
               <li key={line.id} className="flex flex-wrap items-start justify-between gap-2 py-2">
                 <div>
-                  <p className="text-sm font-medium text-foreground">{bt.truck.reg_no}</p>
+                  <p className="text-sm font-medium text-foreground">{line.description || bt.truck.reg_no}</p>
                   <p className="text-xs text-muted-foreground">
                     {from ?? '—'} → {to ?? '—'}
                     {bt.cargo ? ` · ${bt.cargo}` : ''}
-                    {bt.eta ? ` · ETA ${bt.eta.slice(0, 10)}` : ''}
+                    {line.loading_date ? ` · loaded ${line.loading_date.slice(0, 10)}` : ''}
                   </p>
                 </div>
                 <div className="text-right text-sm">

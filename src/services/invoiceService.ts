@@ -11,6 +11,7 @@ export interface InvoiceLineInput {
   is_flat_amount?: boolean
   flat_amount?: string
   days?: string
+  loading_date?: string | null
 }
 
 export interface CreateInvoiceData {
@@ -18,6 +19,11 @@ export interface CreateInvoiceData {
   booking_id: string
   invoice_date: string
   exchange_rate: string
+  consignee_name?: string | null
+  consignee_address?: string | null
+  consignee_tin?: string | null
+  consignee_vrn?: string | null
+  remarks?: string | null
   deal_no?: string
   bivac_no?: string
   mode_of_payment?: string

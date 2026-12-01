@@ -6,10 +6,16 @@ export interface InvoiceLine {
   id: number
   booking_truck: BookingTruck
   description: string
+  /** Stored on the line (UAT 1 Dec): printed as day/month/year. */
+  loading_date: string | null
   quantity: string
   rate: string
+  percentage: string | null
+  is_flat_amount: boolean | number
   days: number | null
   amount: string
+  /** Settlement invoices, single-invoice endpoint: advance already invoiced for this truck. */
+  advance_amount?: number
 }
 
 export interface Invoice {
@@ -23,6 +29,12 @@ export interface Invoice {
   booking: Booking
   invoice_date: string
   exchange_rate: string
+  /** The invoice's own consignee (UAT 1 Dec): typed per invoice, not read from the client. */
+  consignee_name: string | null
+  consignee_address: string | null
+  consignee_tin: string | null
+  consignee_vrn: string | null
+  remarks: string | null
   status: 'pending' | 'paid'
   paid_at: string | null
   payer: { id: number; name: string } | null
@@ -49,6 +61,9 @@ export interface EligibleInvoiceTruck {
   truck: { id: number; reg_no: string }
   trailer: { id: number; reg_no: string } | null
   trip: { id: number; trip_code: string } | null
+  /** Settlement: advance already invoiced for this truck. */
+  advance_amount?: number
+  loading_date?: string | null
   /** Per-truck details (contract 2.4): trucks on one booking may differ. Absent in edit mode. */
   cargo?: string | null
   completed_at?: string | null

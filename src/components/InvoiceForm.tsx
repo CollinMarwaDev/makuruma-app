@@ -20,6 +20,8 @@ interface LineState {
   isFlatAmount: boolean
   flatAmount: string
   days: string
+  /** Stored on the invoice line (UAT 1 Dec); starts from the truck's loading date. */
+  loadingDate: string
 }
 
 interface TruckSelectionState {
@@ -33,7 +35,7 @@ type TruckAction =
   | { type: 'FETCH_START' }
   | { type: 'FETCH_SUCCESS'; payload: EligibleInvoiceTruck[] }
   | { type: 'FETCH_ERROR' }
-  | { type: 'TOGGLE_TRUCK'; truckId: string; capacity: string | null; rate: string | null; invoiceType: InvoiceType }
+  | { type: 'TOGGLE_TRUCK'; truckId: string; capacity: string | null; rate: string | null; loadingDate: string | null; invoiceType: InvoiceType }
   | { type: 'UPDATE_LINE'; truckId: string; field: keyof LineState; value: string | boolean }
   | { type: 'SET_INITIAL'; selectedIds: string[]; lineData: Record<string, LineState>; eligible: EligibleInvoiceTruck[] }
 
@@ -62,6 +64,7 @@ function truckReducer(state: TruckSelectionState, action: TruckAction): TruckSel
           isFlatAmount: false,
           flatAmount: '',
           days: '',
+          loadingDate: action.loadingDate?.slice(0, 10) ?? '',
         }
       }
 
@@ -99,6 +102,14 @@ function InvoiceForm({ invoice, onSaved }: InvoiceFormProps) {
   const [destination, setDestination] = useState(invoice?.destination ?? '')
   const [termsOfDelivery, setTermsOfDelivery] = useState(invoice?.terms_of_delivery ?? '')
 
+  // UAT 1 Dec: the consignee and remarks belong to this invoice only (typed or pasted, e.g. from an email).
+  const [consigneeName, setConsigneeName] = useState(invoice?.consignee_name ?? invoice?.booking.client.company_name ?? '')
+  const [consigneeTouched, setConsigneeTouched] = useState(isEditMode)
+  const [consigneeAddress, setConsigneeAddress] = useState(invoice?.consignee_address ?? '')
+  const [consigneeTin, setConsigneeTin] = useState(invoice?.consignee_tin ?? '')
+  const [consigneeVrn, setConsigneeVrn] = useState(invoice?.consignee_vrn ?? '')
+  const [remarks, setRemarks] = useState(invoice?.remarks ?? '')
+
   const [bookings, setBookings] = useState<Booking[]>([])
   const [truckState, dispatch] = useReducer(truckReducer, {
     eligible: [],
@@ -111,6 +122,11 @@ function InvoiceForm({ invoice, onSaved }: InvoiceFormProps) {
   const [error, setError] = useState<string | null>(null)
 
   const typeConfig = INVOICE_TYPES.find((t) => t.value === invoiceType)!
+  const selectedBooking = isEditMode ? invoice?.booking : bookings.find((b) => b.id.toString() === bookingId)
+  const clientName = selectedBooking?.client.company_name ?? ''
+
+  // New invoice: the consignee starts as the booking's client until the user types their own.
+  const consigneeValue = consigneeTouched ? consigneeName : (clientName || consigneeName)
 
   useEffect(() => {
     fetchBookings().then(setBookings).catch(() => setBookings([]))
@@ -128,16 +144,20 @@ function InvoiceForm({ invoice, onSaved }: InvoiceFormProps) {
     invoice.lines.forEach((line) => {
       const btId = line.booking_truck.id.toString()
       selectedIds.push(btId)
+      // Keep what was saved: percentage and flat amount no longer reset to 100 % (UAT 1 Dec).
+      const isFlat = Boolean(line.is_flat_amount)
       lineData[btId] = {
         quantity: line.quantity ?? '',
         rate: line.rate ?? '',
-        percentage: '100',
-        isFlatAmount: false,
-        flatAmount: '',
+        percentage: line.percentage != null ? String(Number(line.percentage)) : '100',
+        isFlatAmount: isFlat,
+        flatAmount: isFlat ? String(Number(line.amount)) : '',
         days: line.days?.toString() ?? '',
+        loadingDate: line.loading_date?.slice(0, 10) ?? '',
       }
       eligible.push({
         id: line.booking_truck.id,
+        advance_amount: line.advance_amount,
         capacity: null,
         rate: null,
         truck: line.booking_truck.truck,
@@ -176,13 +196,15 @@ function InvoiceForm({ invoice, onSaved }: InvoiceFormProps) {
   function selectFinishedOnly() {
     truckState.eligible.forEach((bt) => {
       const id = bt.id.toString()
-      if (isFinished(bt) !== truckState.selectedIds.includes(id)) toggleTruck(id, bt.capacity, bt.rate)
+      if (isFinished(bt) !== truckState.selectedIds.includes(id)) toggleTruck(bt)
     })
   }
 
-  function toggleTruck(truckId: string, capacity: string | null, rate: string | null) {
-    dispatch({ type: 'TOGGLE_TRUCK', truckId, capacity, rate, invoiceType })
+  function toggleTruck(bt: EligibleInvoiceTruck) {
+    dispatch({ type: 'TOGGLE_TRUCK', truckId: bt.id.toString(), capacity: bt.capacity, rate: bt.rate, loadingDate: bt.loading_date ?? null, invoiceType })
   }
+
+  const advanceOf = (truckId: string) => truckState.eligible.find((bt) => bt.id.toString() === truckId)?.advance_amount ?? 0
 
   function updateLine(truckId: string, field: keyof LineState, value: string | boolean) {
     dispatch({ type: 'UPDATE_LINE', truckId, field, value })
@@ -202,6 +224,8 @@ function InvoiceForm({ invoice, onSaved }: InvoiceFormProps) {
     const percentage = invoiceType === 'advance' ? (parseFloat(line.percentage) || 100) / 100 : 1
 
     if (invoiceType === 'standing_time') return days * rate
+    // Same as the API: settlement = trip value − advance already invoiced for the truck.
+    if (invoiceType === 'settlement') return Math.max(0, quantity * rate - advanceOf(truckId))
     return quantity * rate * percentage
   }
 
@@ -236,12 +260,18 @@ function InvoiceForm({ invoice, onSaved }: InvoiceFormProps) {
         is_flat_amount: invoiceType === 'advance' ? !!line?.isFlatAmount : undefined,
         flat_amount: invoiceType === 'advance' && line?.isFlatAmount ? line?.flatAmount || '0' : undefined,
         days: invoiceType === 'standing_time' ? line?.days || '0' : undefined,
+        loading_date: line?.loadingDate || null,
       }
     })
 
     const sharedPayload = {
       invoice_date: invoiceDate,
       exchange_rate: exchangeRate,
+      consignee_name: consigneeValue.trim() || null,
+      consignee_address: consigneeAddress.trim() || null,
+      consignee_tin: consigneeTin.trim() || null,
+      consignee_vrn: consigneeVrn.trim() || null,
+      remarks: remarks.trim() || null,
       deal_no: dealNo || undefined,
       bivac_no: bivacNo || undefined,
       mode_of_payment: modeOfPayment || undefined,
@@ -299,6 +329,7 @@ function InvoiceForm({ invoice, onSaved }: InvoiceFormProps) {
               <option value={invoice.booking.id}>{invoice.booking.booking_number} — {invoice.booking.client.company_name}</option>
             )}
           </select>
+          {clientName && <p className="mt-1 text-xs text-muted-foreground">Client: <span className="text-foreground">{clientName}</span></p>}
         </div>
         <div>
           <label className="block text-sm font-medium text-foreground mb-1">Invoice Date</label>
@@ -311,6 +342,34 @@ function InvoiceForm({ invoice, onSaved }: InvoiceFormProps) {
             placeholder="e.g. 2690" className="w-full bg-secondary ring-1 ring-border rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground" />
         </div>
       </div>
+
+      <fieldset className="mb-4 rounded-lg ring-1 ring-border p-3">
+        <legend className="px-1 text-sm font-medium text-foreground">Consignee (printed on this invoice only)</legend>
+        <p className="text-xs text-muted-foreground mb-2">Type or paste the consignee for this invoice. It does not change the client or other invoices.</p>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div className="md:col-span-3">
+            <label className="block text-xs text-muted-foreground mb-1">Name</label>
+            <input type="text" value={consigneeValue} onChange={(e) => { setConsigneeTouched(true); setConsigneeName(e.target.value) }}
+              placeholder={clientName || 'Consignee name'} className="w-full bg-secondary ring-1 ring-border rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground" />
+          </div>
+          <div className="md:col-span-3">
+            <label className="block text-xs text-muted-foreground mb-1">Address</label>
+            <textarea rows={4} value={consigneeAddress} onChange={(e) => setConsigneeAddress(e.target.value)}
+              placeholder={'8th floor, Salamander Tower\nP.O.BOX 12348\nDar es Salaam, Tanzania'}
+              className="w-full bg-secondary ring-1 ring-border rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground" />
+          </div>
+          <div>
+            <label className="block text-xs text-muted-foreground mb-1">TIN</label>
+            <input type="text" value={consigneeTin} onChange={(e) => setConsigneeTin(e.target.value)}
+              className="w-full bg-secondary ring-1 ring-border rounded-lg px-3 py-2 text-sm text-foreground" />
+          </div>
+          <div>
+            <label className="block text-xs text-muted-foreground mb-1">VRN</label>
+            <input type="text" value={consigneeVrn} onChange={(e) => setConsigneeVrn(e.target.value)}
+              className="w-full bg-secondary ring-1 ring-border rounded-lg px-3 py-2 text-sm text-foreground" />
+          </div>
+        </div>
+      </fieldset>
 
       <details className="mb-6">
         <summary className="text-sm font-medium text-muted-foreground cursor-pointer mb-2">Additional Reference Details</summary>
@@ -327,6 +386,9 @@ function InvoiceForm({ invoice, onSaved }: InvoiceFormProps) {
           <input type="text" value={dispatchedThrough} onChange={(e) => setDispatchedThrough(e.target.value)} placeholder="Dispatched Through" className="bg-secondary ring-1 ring-border rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground" />
           <input type="text" value={destination} onChange={(e) => setDestination(e.target.value)} placeholder="Destination" className="bg-secondary ring-1 ring-border rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground" />
           <input type="text" value={termsOfDelivery} onChange={(e) => setTermsOfDelivery(e.target.value)} placeholder="Terms of Delivery" className="bg-secondary ring-1 ring-border rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground" />
+          <textarea rows={2} value={remarks} onChange={(e) => setRemarks(e.target.value)}
+            placeholder="Remarks (blank = “Being the freight charges cost from … to …”)"
+            className="md:col-span-3 bg-secondary ring-1 ring-border rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground" />
         </div>
       </details>
 
@@ -360,7 +422,7 @@ function InvoiceForm({ invoice, onSaved }: InvoiceFormProps) {
             <div key={bt.id} className="ring-1 ring-border rounded-lg overflow-hidden">
               <label className={`flex items-center gap-3 px-3 py-2 text-sm ${isEditMode ? '' : 'cursor-pointer hover:bg-surface'}`}>
                 <input type="checkbox" checked={checked} disabled={isEditMode}
-                  onChange={() => toggleTruck(truckId, bt.capacity, bt.rate)} className={isEditMode ? '' : 'cursor-pointer'} />
+                  onChange={() => toggleTruck(bt)} className={isEditMode ? '' : 'cursor-pointer'} />
                 <span className="font-medium text-foreground">{bt.truck.reg_no}</span>
                 <span className="text-muted-foreground text-xs">{bt.trailer?.reg_no ?? 'no trailer'} · {bt.trip?.trip_code ?? '—'}</span>
                 <span className="ml-auto flex flex-wrap items-center justify-end gap-2 text-xs text-muted-foreground">
@@ -373,6 +435,22 @@ function InvoiceForm({ invoice, onSaved }: InvoiceFormProps) {
 
               {checked && line && (
                 <div className="bg-surface p-3 border-t border-hairline">
+                  <div className="mb-3 flex flex-wrap items-end gap-3">
+                    <div>
+                      <label className="block text-xs text-muted-foreground mb-1">Loading date (printed on the invoice)</label>
+                      <input type="date" value={line.loadingDate} onChange={(e) => updateLine(truckId, 'loadingDate', e.target.value)}
+                        className="bg-secondary ring-1 ring-border rounded-lg px-2 py-1.5 text-sm text-foreground" />
+                    </div>
+                    {invoiceType === 'settlement' && advanceOf(truckId) > 0 && (
+                      <p className="text-xs text-muted-foreground pb-2">
+                        Advance already invoiced: <span className="text-foreground font-medium">${advanceOf(truckId).toLocaleString()}</span>
+                        {(() => {
+                          const value = (parseFloat(line.quantity) || 0) * (parseFloat(line.rate) || 0)
+                          return value > 0 ? ` (${Math.round((advanceOf(truckId) / value) * 100)}% of $${value.toLocaleString()}) — this invoice is the balance.` : ''
+                        })()}
+                      </p>
+                    )}
+                  </div>
                   {invoiceType === 'advance' && (
                     <label className="flex items-center gap-2 text-xs text-muted-foreground mb-2 cursor-pointer">
                       <input type="checkbox" checked={line.isFlatAmount}
