@@ -14,6 +14,8 @@ export interface BookingTruck {
   loading_point: string | null
   offloading_point: string | null
   eta: string | null
+  /** Where tracking last saw the truck on this leg. */
+  current_location?: string | null
   loading_point_arrival_date: string | null
   loading_date: string | null
   loading_dispatch_date: string | null

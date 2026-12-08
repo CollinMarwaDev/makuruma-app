@@ -125,8 +125,9 @@ export interface Prefill {
 
 /**
  * Copy & edit (contract 2.1 B-1/B-2). Same direction: reuse client, description and per-truck details
- * for source trucks that are free again. Return from Go: keep client and the same trucks, swap the
- * route (Go offloading becomes Return loading) and leave cargo, rate and ETA for the user to fill.
+ * for source trucks that are free again. Return from Go: keep client and the same trucks; the Return loads at the
+ * truck's current location from tracking (else the Go offloading point) and goes back to the Go loading point;
+ * cargo, rate and ETA are left for the user to fill.
  */
 export function prefillFromBooking(source: Booking, direction: 'go' | 'return', eligible: EligibleTruck[]): Prefill {
   const isReturnFromGo = direction === 'return' && source.direction === 'go'
@@ -137,8 +138,12 @@ export function prefillFromBooking(source: Booking, direction: 'go' | 'return', 
       const truck = eligibleById.get(bt.truck.id)
       if (!truck) return null
       const saved = rowFromBookingTruck(bt)
+      // UAT 8 Dec: the Return loads where tracking last saw the truck (its updated current location), falling back to
+      // the Go's offloading point, then the Go booking's own points for bookings saved before per-truck points.
+      const goTo = saved.offloading_point || text(source.offloading_point)
+      const goFrom = saved.loading_point || text(source.loading_point)
       return isReturnFromGo
-        ? rowFromTruck(truck, { loading_point: saved.offloading_point, offloading_point: saved.loading_point, tons: saved.tons })
+        ? rowFromTruck(truck, { loading_point: text(bt.current_location) || goTo, offloading_point: goFrom, tons: saved.tons })
         : rowFromTruck(truck, { ...saved, bookingTruckId: undefined, eta: '', truck })
     })
     .filter((row): row is TruckRow => row !== null)
