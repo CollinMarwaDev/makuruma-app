@@ -34,6 +34,7 @@ const HEADERS: ColumnHeader[] = [
   { id: 'tons', label: 'Tons' },
   { id: 'eta', label: 'ETA' },
   { canSort: false, id: 'route', label: 'Loading → Offloading' },
+  { canSort: false, id: 'creator', label: 'Created by' },
   { canSort: false, id: 'actions', label: '' },
 ]
 
@@ -122,6 +123,7 @@ export const BookingsTableSection: FC<BookingsTableSectionProps> = ({ bookings, 
                   <BookingTable.Cell className="text-muted-foreground">
                     {sharedValue(booking, 'loading_point')} → {sharedValue(booking, 'offloading_point')}
                   </BookingTable.Cell>
+                  <BookingTable.Cell className="text-muted-foreground">{booking.creator?.name ?? '—'}</BookingTable.Cell>
                   <BookingTable.Cell className="text-right">
                     <EllipsisMenu
                       title="Booking actions"

@@ -64,3 +64,11 @@ UAT feedback 20 Nov 2026: Booking (ETA same-for-all, booking month from average 
 Decisions 20 Nov: booking numbers never renumbered; offloaded-visible days default 1 (`.env`); expense Excel mirrors the PDFs. Answers given: route segment is label-only; Past ETA is a badge only.
 
 Artifacts: `delegate/uat-2026-11-20-feedback/` requirements → plan → tasks (all done 2026-11-20). Deploy notes at the end of tasks.md.
+
+## uat-2026-12-18 — status: done (not yet deployed)
+
+Client requests 18 Dec 2026: Vibali printouts in the Excel colours (Congo: yellow / light blue / orange; Tunduma: blue / green / orange), nothing printed below the totals (TO DRIVER row removed; STAYS WITH AGENT already removed 18 Dec), Move up / Move down for expense lines on all three line editors, "Created by" on the bookings list, "Approved by" (name and date) on the expenses list.
+
+Decisions: colours are fixed per kind (no picker); Excel downloads unchanged; extra costs on the Go form only move among themselves. No migration.
+
+Artifacts: `delegate/uat-2026-12-18/` requirements → plan → tasks. Deploy notes: backend and web together (the list needs `approved_at`); run `VibaliPrintoutColoursTest` (no database); the MySQL tests could not run in the cloud workspace.

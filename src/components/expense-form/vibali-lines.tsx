@@ -3,6 +3,7 @@ import { Plus, Trash2 } from 'lucide-react'
 import { CURRENCIES } from '~/constants/expenseLineCategories'
 import type { Currency } from '~/types/expense'
 import { cn } from '~/global/utils/cn'
+import { RowMoveButtons } from '~/components/expense-form/row-move-buttons'
 import { TruckSetField } from '~/components/expense-form/truck-set-field'
 import { CURRENCY_ORDER, autoAmountText, vibaliRowTotal } from '~/components/expense-form/vibali-form-utils'
 import type { ExpenseFormState } from '~/components/expense-form/use-expense-form'
@@ -102,9 +103,12 @@ export const VibaliLines: FC<{ form: ExpenseFormState }> = ({ form }) => {
                 Line total: <span className="font-semibold text-foreground">{money(row.currency, vibaliRowTotal(row))}</span>
               </p>
               {form.rows.length > 1 && (
-                <button type="button" onClick={() => form.removeRow(row.key)} aria-label={`Remove line ${index + 1}`} className="rounded-lg p-1.5 text-muted-foreground hover:bg-status-red-bg hover:text-status-red-pc">
-                  <Trash2 size={14} />
-                </button>
+                <div className="flex items-center">
+                  <RowMoveButtons form={form} rowKey={row.key} />
+                  <button type="button" onClick={() => form.removeRow(row.key)} aria-label={`Remove line ${index + 1}`} className="rounded-lg p-1.5 text-muted-foreground hover:bg-status-red-bg hover:text-status-red-pc">
+                    <Trash2 size={14} />
+                  </button>
+                </div>
               )}
             </div>
           </div>

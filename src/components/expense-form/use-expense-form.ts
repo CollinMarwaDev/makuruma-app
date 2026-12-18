@@ -226,6 +226,20 @@ export function useExpenseForm({ expense, onSaved }: ExpenseFormOptions) {
     setRows((prev) => prev.map((row) => (row.key === key ? { ...row, ...patch } : row)))
   }
 
+  /** Swaps a line with its neighbour in the same group (route lines and extra costs print in separate groups). */
+  function moveRow(key: string, direction: 'down' | 'up') {
+    setRows((prev) => {
+      const from = prev.findIndex((row) => row.key === key)
+      const step = direction === 'up' ? -1 : 1
+      let to = from + step
+      while (prev[to] && prev[to].isAdditional !== prev[from].isAdditional) to += step
+      if (from < 0 || !prev[to]) return prev
+      const next = [...prev]
+      ;[next[from], next[to]] = [next[to], next[from]]
+      return next
+    })
+  }
+
   function addAccount(account: LookupItem) {
     setAccounts((prev) => [...prev, account])
     setPaymentAccountId(String(account.id))
@@ -337,6 +351,7 @@ export function useExpenseForm({ expense, onSaved }: ExpenseFormOptions) {
     missingPrice,
     paymentAccountId,
     paymentDate,
+    moveRow,
     paymentMode,
     priceChangeReason,
     referenceNo,

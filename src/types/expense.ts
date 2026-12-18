@@ -97,7 +97,7 @@ export interface ExpenseOrder {
 export interface ExpenseListItem
   extends Pick<
     ExpenseOrder,
-    | 'category' | 'created_at' | 'expense_type' | 'form' | 'form_number' | 'id' | 'initiated_by' | 'is_legacy_mixed' | 'order_number'
+    | 'approved_at' | 'category' | 'created_at' | 'expense_type' | 'form' | 'form_number' | 'id' | 'initiated_by' | 'is_legacy_mixed' | 'order_number'
     | 'paid_at' | 'payment_date' | 'pending_price' | 'price_overdue' | 'reference_no' | 'status' | 'subcategory' | 'total_amount' | 'usd_total'
   > {
   approver: ExpenseUser | null

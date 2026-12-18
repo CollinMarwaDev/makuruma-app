@@ -52,6 +52,7 @@ const HEADERS: ColumnHeader[] = [
   { id: 'type', label: 'Type' },
   { canSort: false, id: 'reference', label: 'For' },
   { canSort: false, id: 'people', label: 'Created / initiated by' },
+  { canSort: false, id: 'approver', label: 'Approved by' },
   { id: 'payment_date', label: 'Payment date' },
   { id: 'total', label: 'Total (TZS)' },
   { id: 'status', label: 'Status' },
@@ -326,6 +327,10 @@ function Expenses() {
               <RecordCell className="text-muted-foreground">
                 <p>{e.creator?.name ?? '—'}</p>
                 <p className="text-xs">{e.initiated_by ?? '—'}</p>
+              </RecordCell>
+              <RecordCell className="whitespace-nowrap text-muted-foreground">
+                <p>{e.approver?.name ?? '—'}</p>
+                {e.approver && <p className="text-xs">{e.approved_at?.slice(0, 10) ?? ''}</p>}
               </RecordCell>
               <RecordCell className="whitespace-nowrap text-muted-foreground">{e.payment_date?.slice(0, 10) ?? '—'}</RecordCell>
               <RecordCell className="font-medium">

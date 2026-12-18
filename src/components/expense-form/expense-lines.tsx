@@ -2,6 +2,7 @@ import type { FC } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import { CURRENCIES, LINE_CATEGORIES } from '~/constants/expenseLineCategories'
 import type { Currency } from '~/types/expense'
+import { RowMoveButtons } from '~/components/expense-form/row-move-buttons'
 import { TruckSetField } from '~/components/expense-form/truck-set-field'
 import { rowTotal } from '~/components/expense-form/expense-form-utils'
 import type { ExpenseFormState } from '~/components/expense-form/use-expense-form'
@@ -86,9 +87,12 @@ export const ExpenseLines: FC<ExpenseLinesProps> = ({ fieldClass, form }) => {
                 Line total: <span className="font-semibold text-foreground">{tzs(rowTotal(row, category, type))}</span>
               </p>
               {form.rows.length > 1 && (
-                <button type="button" onClick={() => form.removeRow(row.key)} aria-label={`Remove line ${index + 1}`} className="rounded-lg p-1.5 text-muted-foreground hover:bg-status-red-bg hover:text-status-red-pc">
-                  <Trash2 size={14} />
-                </button>
+                <div className="flex items-center">
+                  <RowMoveButtons form={form} rowKey={row.key} />
+                  <button type="button" onClick={() => form.removeRow(row.key)} aria-label={`Remove line ${index + 1}`} className="rounded-lg p-1.5 text-muted-foreground hover:bg-status-red-bg hover:text-status-red-pc">
+                    <Trash2 size={14} />
+                  </button>
+                </div>
               )}
             </div>
           </div>

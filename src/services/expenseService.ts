@@ -73,6 +73,7 @@ const lineCategory = z.enum(['fuel', 'vibali_tunduma', 'vibali_congo', 'mengine'
 const person = z.object({ id: z.number(), name: z.string() })
 
 const listItemSchema: z.ZodType<ExpenseListItem> = z.object({
+  approved_at: z.string().nullable(),
   approver: person.nullable(),
   bookings: z.array(z.object({ booking_number: z.string(), client: z.object({ company_name: z.string().nullable() }), direction: z.enum(['go', 'return']), id: z.number() })),
   category: z.enum(['trip', 'office', 'truck']),
