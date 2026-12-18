@@ -41,12 +41,12 @@ function Sidebar({ isCollapsed, onToggle, isMobileOpen, onMobileClose }: Sidebar
 
   return (
     <aside
-      className={`fixed inset-y-0 left-0 z-50 flex h-screen w-64 shrink-0 flex-col border-r border-hairline bg-background transition-transform duration-200 ${
+      className={`fixed inset-y-0 left-0 z-50 flex h-dvh w-64 shrink-0 flex-col overflow-y-auto overscroll-contain border-r border-hairline bg-background transition-transform duration-200 ${
         isMobileOpen ? 'translate-x-0' : '-translate-x-full'
       } md:sticky md:top-0 md:translate-x-0 md:transition-all ${isCollapsed ? 'md:w-20' : 'md:w-64'}`}
     >
       <div
-        className={`flex h-20 items-center justify-between border-b border-hairline px-4 ${
+        className={`flex h-20 shrink-0 items-center justify-between border-b border-hairline px-4 ${
           isCollapsed ? 'md:justify-center' : 'md:justify-between'
         }`}
       >
@@ -71,7 +71,7 @@ function Sidebar({ isCollapsed, onToggle, isMobileOpen, onMobileClose }: Sidebar
         </button>
       </div>
 
-      <nav className="flex-1 space-y-0.5 overflow-y-auto px-3 py-4">
+      <nav className="space-y-0.5 px-3 py-4">
         {primaryNavItems.map((item) => (
           <SidebarLink key={item.to} item={item} isCollapsed={isCollapsed} onNavigate={onMobileClose} />
         ))}
@@ -83,7 +83,7 @@ function Sidebar({ isCollapsed, onToggle, isMobileOpen, onMobileClose }: Sidebar
         ))}
       </nav>
 
-      <div className="mt-auto border-t border-hairline p-3">
+      <div className="mt-auto shrink-0 border-t border-hairline p-3">
         <NavLink
           to="/profile"
           onClick={onMobileClose}
